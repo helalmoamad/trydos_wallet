@@ -172,8 +172,15 @@ class FaceLivenessActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun applyTheme(content: @androidx.compose.runtime.Composable () -> Unit) {
         val palette = pendingPalette
-        fun colour(key: String, fallback: Color): Color =
-            palette[key]?.let { Color(it) } ?: fallback
+        // Read as Number, never cast to Int: an opaque ARGB colour such as
+        // 0xFF388CFF is larger than Int.MAX_VALUE, so Flutter's codec sends
+        // it as a Long. Casting that to Int threw ClassCastException here and
+        // took the whole host app down the moment the challenge opened.
+        // toLong().toInt() keeps the low 32 bits, which is the ARGB pattern.
+        fun colour(key: String, fallback: Color): Color {
+            val raw = palette[key] as? Number ?: return fallback
+            return Color(raw.toLong().toInt())
+        }
 
         MaterialTheme(
             colorScheme = lightColorScheme(
@@ -330,8 +337,15 @@ class FaceLivenessActivity : ComponentActivity() {
         @Volatile
         internal var pendingLanguageTag: String = ""
 
-        /** Host palette, as ARGB ints keyed by Material role. */
+        /**
+         * Host palette, ARGB keyed by Material role.
+         *
+         * Typed loosely on purpose: the channel delivers each value as an Int
+         * or a Long depending on its magnitude, and the generic type of a Map
+         * is erased, so a `Map<String, Int>` declaration would not fail at the
+         * cast — it would fail later, inside composition, as a crash.
+         */
         @Volatile
-        internal var pendingPalette: Map<String, Int> = emptyMap()
+        internal var pendingPalette: Map<String, Any?> = emptyMap()
     }
 }

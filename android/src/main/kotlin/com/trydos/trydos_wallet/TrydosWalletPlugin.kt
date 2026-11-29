@@ -98,8 +98,10 @@ class TrydosWalletPlugin :
         // readable, so they travel as statics rather than extras.
         FaceLivenessActivity.pendingLanguageTag =
             call.argument<String>("languageTag").orEmpty()
+        // Not Map<String, Int>: an opaque ARGB value exceeds Int.MAX_VALUE
+        // and arrives as a Long. See FaceLivenessActivity.pendingPalette.
         FaceLivenessActivity.pendingPalette =
-            call.argument<Map<String, Int>>("palette").orEmpty()
+            call.argument<Map<String, Any?>>("palette").orEmpty()
 
         pendingResult = result
         val intent = Intent(host, FaceLivenessActivity::class.java).apply {
