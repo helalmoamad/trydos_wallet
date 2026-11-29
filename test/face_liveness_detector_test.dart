@@ -30,7 +30,14 @@ void main() {
     });
   }
 
-  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  tearDown(() async {
+    messenger.setMockMethodCallHandler(channel, null);
+    // الراية تبقى مرفوعة 800ms بعد كل عرض (انظر الاختبار أدناه)، وهي حالة
+    // ساكنة مشتركة — فتُترك لتهبط لئلّا تسرّب إلى الاختبار التالي.
+    if (TrydosWallet.isPresentingNativeScreen) {
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+    }
+  });
 
   Future<void> present(
     PlatformFaceLivenessDetector detector, {
@@ -71,7 +78,7 @@ void main() {
       expect(args['disableStartView'], isTrue);
     });
 
-    test('يرفع راية الشاشة الأصلية أثناء العمل ويخفضها بعده', () async {
+    test('يرفع راية الشاشة الأصلية أثناء العمل', () async {
       mockNative();
       expect(TrydosWallet.isPresentingNativeScreen, isFalse);
 
@@ -83,6 +90,17 @@ void main() {
       await present(PlatformFaceLivenessDetector(channel: channel));
 
       expect(duringPresent, isTrue);
+    });
+
+    test('تبقى الراية مرفوعة لحظةً بعد العودة ثم تُخفَض', () async {
+      mockNative();
+      await present(PlatformFaceLivenessDetector(channel: channel));
+
+      // حدث `resumed` يصل **بعد** انتهاء النداء. لو خُفِضت فوراً لوجده
+      // المضيفُ مخفوضاً فقفل الشاشة التي عاد إليها المستخدم للتوّ.
+      expect(TrydosWallet.isPresentingNativeScreen, isTrue);
+
+      await Future<void>.delayed(const Duration(milliseconds: 900));
       expect(TrydosWallet.isPresentingNativeScreen, isFalse);
     });
 
@@ -93,6 +111,7 @@ void main() {
         throwsA(isA<FaceLivenessException>()),
       );
       // لو بقيت مرفوعة لعطّل المضيف قفل الخمول إلى الأبد.
+      await Future<void>.delayed(const Duration(milliseconds: 900));
       expect(TrydosWallet.isPresentingNativeScreen, isFalse);
     });
 

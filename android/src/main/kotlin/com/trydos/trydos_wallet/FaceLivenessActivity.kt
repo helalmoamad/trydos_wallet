@@ -7,6 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,14 +71,29 @@ class FaceLivenessActivity : ComponentActivity() {
     private val onChallengeComplete = Action {
         // The challenge ran to the end. The verdict lives on the server;
         // Dart fetches it next.
+        Log.i(TAG, "challenge completed — the verdict comes from the server")
+        stall.removeCallbacksAndMessages(null)
         setResult(Activity.RESULT_OK)
         finish()
     }
 
     private val onChallengeError = Consumer<FaceLivenessDetectionException> { error ->
         val detail = describe(error)
+        Log.e(TAG, "challenge failed: $detail")
+        stall.removeCallbacksAndMessages(null)
         finishWithError(mapErrorCode(detail), detail)
     }
+
+    /**
+     * Ends a challenge that reports neither completion nor failure.
+     *
+     * Observed on a real device: the component opened the camera and started
+     * its encoder, then sat there — no verdict, no error, and the user left
+     * staring at a live preview with nothing to retry. Whatever stalls (a
+     * websocket that never opens, a credentials call that never returns), the
+     * screen must come back with something Dart can act on.
+     */
+    private val stall = Handler(Looper.getMainLooper())
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -135,6 +153,17 @@ class FaceLivenessActivity : ComponentActivity() {
             return
         }
 
+        markAlive()
+        markedAlive = true
+        // Only the first characters of the session id: enough to line this up
+        // against the server's log, not enough to be a credential in a log
+        // file someone else can read.
+        Log.i(
+            TAG,
+            "challenge starting session=${sessionId.take(8)}… region=$region " +
+                "locale=${pendingLanguageTag.ifEmpty { "en" }}"
+        )
+
         val granted = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.CAMERA
@@ -146,8 +175,20 @@ class FaceLivenessActivity : ComponentActivity() {
     private fun showChallenge() {
         // Some devices deliver the permission result *and* resume the
         // activity, taking both paths into here.
-        if (challengeShown) return
+        if (challengeShown) {
+            Log.w(TAG, "showChallenge ignored — already running on this session")
+            return
+        }
         challengeShown = true
+        Log.i(TAG, "showing the challenge, startView disabled=$disableStartView")
+
+        stall.postDelayed({
+            Log.e(TAG, "no verdict and no error after ${STALL_TIMEOUT_MS}ms — giving up")
+            finishWithError(
+                TrydosWalletPlugin.ERROR_SETUP,
+                "The liveness challenge never reported a result."
+            )
+        }, STALL_TIMEOUT_MS)
 
         setContent {
             applyTheme {
@@ -208,14 +249,17 @@ class FaceLivenessActivity : ComponentActivity() {
             onSuccess: Consumer<AWSCredentials>,
             onError: Consumer<AuthException>
         ) {
+            Log.i(TAG, "the SDK asked for credentials")
             val plugin = TrydosWalletPlugin.instance
             if (plugin == null) {
+                Log.e(TAG, "no plugin attached — cannot reach Dart for credentials")
                 onError.accept(credentialsError("The wallet plugin is not attached."))
                 return
             }
 
             plugin.fetchCredentials { map, failure ->
                 if (map == null) {
+                    Log.e(TAG, "credentials refused: $failure")
                     onError.accept(
                         credentialsError(failure ?: "Could not issue liveness credentials.")
                     )
@@ -240,6 +284,7 @@ class FaceLivenessActivity : ComponentActivity() {
                     ?.let { runCatching { SmithyInstant.fromIso8601(it) }.getOrNull() }
                     ?: SmithyInstant.now()
 
+                Log.i(TAG, "credentials served, expiring $expiration")
                 onSuccess.accept(
                     AWSTemporaryCredentials(
                         accessKeyId,
@@ -309,7 +354,20 @@ class FaceLivenessActivity : ComponentActivity() {
         }
     }
 
+    /** Whether this instance counted itself alive; see [isRunning]. */
+    private var markedAlive = false
+
+    override fun onDestroy() {
+        stall.removeCallbacksAndMessages(null)
+        if (markedAlive) {
+            markedAlive = false
+            markGone()
+        }
+        super.onDestroy()
+    }
+
     private fun finishWithError(code: String, message: String) {
+        Log.w(TAG, "finishing with $code: $message")
         setResult(
             Activity.RESULT_CANCELED,
             Intent().apply {
@@ -321,6 +379,36 @@ class FaceLivenessActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val TAG = "TrydosLiveness"
+
+        /**
+         * How long a challenge may run without reporting anything at all.
+         *
+         * Generous on purpose — a real challenge takes a few seconds, but a
+         * slow network plus the light sequence can stretch it. This is not a
+         * deadline for the user; it is the point past which silence is a bug.
+         */
+        private const val STALL_TIMEOUT_MS = 45_000L
+
+        /**
+         * True while a challenge screen is alive.
+         *
+         * The plugin reads it to tell "a challenge is genuinely running" from
+         * "a previous run's result never came back" — the second must not
+         * refuse every future attempt.
+         *
+         * Counted rather than boolean so that an outgoing screen's onDestroy
+         * cannot clear the flag an incoming one just set.
+         */
+        internal val isRunning: Boolean get() = liveScreens > 0
+
+        @Volatile
+        private var liveScreens = 0
+
+        private fun markAlive() { liveScreens++ }
+
+        private fun markGone() { if (liveScreens > 0) liveScreens-- }
+
         const val EXTRA_SESSION_ID = "sessionId"
         const val EXTRA_REGION = "region"
         const val EXTRA_DISABLE_START_VIEW = "disableStartView"

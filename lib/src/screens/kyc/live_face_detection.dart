@@ -420,15 +420,23 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
       'msg': outcome.errorMessage,
     });
     if (!mounted) return;
+    final lang = context.read<WalletBloc>().state.languageCode;
     setState(() {
       _stage = _Stage.failed;
       _progress = 0;
-      _failureMessage = outcome.errorKind == FaceLivenessErrorKind.cameraBlocked
-          ? AppStrings.get(
-              context.read<WalletBloc>().state.languageCode,
-              'kyc_camera_error',
-            )
-          : null;
+      // Only an outcome AWS actually judged may say the liveness check
+      // failed. Everything else never got that far — a camera it could not
+      // open, a spent session, a challenge that never reported — and telling
+      // the user their face failed a check that never ran sends them trying
+      // to hold stiller for a problem that is ours.
+      _failureMessage = switch (outcome.errorKind) {
+        null => null,
+        FaceLivenessErrorKind.cameraBlocked => AppStrings.get(
+          lang,
+          'kyc_camera_error',
+        ),
+        _ => AppStrings.get(lang, 'kyc_liveness_unavailable'),
+      };
     });
   }
 

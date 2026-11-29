@@ -422,6 +422,8 @@ class AppStrings {
       'kyc_liveness_verifying': 'Verifying liveness...',
       'kyc_liveness_done': 'Liveness verified successfully',
       'kyc_liveness_failed': 'Liveness check failed. Please try again.',
+      'kyc_liveness_unavailable':
+          "Couldn't start the liveness check. Please try again.",
       'kyc_camera_auto_closed': 'Camera closed after 30 seconds of no activity',
       'kyc_reopen_camera': 'Reopen Camera',
       'no_internet_title': 'No Internet Connection',
@@ -907,6 +909,8 @@ class AppStrings {
       'kyc_liveness_verifying': 'جارٍ التحقق من الحيوية...',
       'kyc_liveness_done': 'تم التحقق من الحيوية بنجاح',
       'kyc_liveness_failed': 'فشل التحقق من الحيوية. حاول مرة أخرى.',
+      'kyc_liveness_unavailable':
+          'لم نتمكّن من بدء التحقق من الحيوية. حاول مرة أخرى.',
       'kyc_camera_auto_closed':
           'تم إغلاق الكاميرا تلقائياً بعد 30 ثانية دون نشاط',
       'kyc_reopen_camera': 'إعادة فتح الكاميرا',
@@ -1401,6 +1405,8 @@ class AppStrings {
       'kyc_liveness_done': 'زیندوویی بە سەرکەوتوویی پشتڕاست کرایەوە',
       'kyc_liveness_failed':
           'پشکنینی زیندوویی سەرکەوتوو نەبوو. دووبارە هەوڵ بدە.',
+      'kyc_liveness_unavailable':
+          'نەتوانرا پشکنینی زیندوویی دەست پێ بکرێت. دووبارە هەوڵ بدە.',
       'kyc_camera_auto_closed':
           'کامێرا دوای 30 چرکە بێ چالاکی بە خۆکارانە داخرا',
       'kyc_reopen_camera': 'کردنەوەی کامێرا',
@@ -1898,6 +1904,8 @@ class AppStrings {
       'kyc_liveness_done': 'Canlılık başarıyla doğrulandı',
       'kyc_liveness_failed':
           'Canlılık doğrulaması başarısız. Lütfen tekrar deneyin.',
+      'kyc_liveness_unavailable':
+          'Canlılık doğrulaması başlatılamadı. Lütfen tekrar deneyin.',
       'kyc_camera_auto_closed':
           '30 saniye işlem olmadığı için kamera otomatik kapatıldı',
       'kyc_reopen_camera': 'Kamerayı Yeniden Aç',

@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.annotation.NonNull
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -60,12 +62,22 @@ class TrydosWalletPlugin :
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
         onAttachedToActivity(binding)
 
-    override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
+    override fun onDetachedFromActivityForConfigChanges() {
+        // A configuration change is followed by a re-attach, which restores
+        // the listener — so a running challenge is left to finish.
+        activityBinding?.removeActivityResultListener(this)
+        activityBinding = null
+        activity = null
+    }
 
     override fun onDetachedFromActivity() {
         activityBinding?.removeActivityResultListener(this)
         activityBinding = null
         activity = null
+        // Not a configuration change — that path re-attaches and keeps the
+        // listener. Here the host activity is going for good, so no result can
+        // ever be delivered and Dart would wait forever.
+        finishPending(ERROR_CANCELLED, "The host screen closed during the liveness challenge.")
     }
 
     override fun onMethodCall(@NonNull call: MethodCall, @NonNull result: MethodChannel.Result) {
@@ -83,8 +95,20 @@ class TrydosWalletPlugin :
             return
         }
         if (pendingResult != null) {
-            result.error(ERROR_SETUP, "A liveness challenge is already running.", null)
-            return
+            if (FaceLivenessActivity.isRunning) {
+                result.error(ERROR_SETUP, "A liveness challenge is already running.", null)
+                return
+            }
+            // The screen is gone but its result never arrived — seen on a real
+            // device after the host app was re-created while the challenge was
+            // up, which cost us the activity-result listener. Left as it was,
+            // this refused every later attempt for the life of the process and
+            // the user could not retry at all. Settle the orphan and carry on.
+            Log.w(TAG, "clearing a stale pending result; its screen is already gone")
+            finishPending(
+                ERROR_CANCELLED,
+                "The previous liveness screen closed without reporting."
+            )
         }
 
         val sessionId = call.argument<String>("sessionId")
@@ -104,6 +128,7 @@ class TrydosWalletPlugin :
             call.argument<Map<String, Any?>>("palette").orEmpty()
 
         pendingResult = result
+        Log.i(TAG, "presenting the challenge, region=$region")
         val intent = Intent(host, FaceLivenessActivity::class.java).apply {
             putExtra(FaceLivenessActivity.EXTRA_SESSION_ID, sessionId)
             putExtra(FaceLivenessActivity.EXTRA_REGION, region)
@@ -124,11 +149,15 @@ class TrydosWalletPlugin :
         when (resultCode) {
             // The challenge ran. Whether the person passed is AWS's verdict,
             // read by Dart from the result endpoint — not decided here.
-            Activity.RESULT_OK -> pending.success(null)
+            Activity.RESULT_OK -> {
+                Log.i(TAG, "challenge screen reported completion")
+                pending.success(null)
+            }
             else -> {
                 val code = data?.getStringExtra(FaceLivenessActivity.EXTRA_ERROR_CODE)
                     ?: ERROR_CANCELLED
                 val message = data?.getStringExtra(FaceLivenessActivity.EXTRA_ERROR_MESSAGE)
+                Log.w(TAG, "challenge screen reported $code: $message")
                 pending.error(code, message, null)
             }
         }
@@ -149,21 +178,37 @@ class TrydosWalletPlugin :
      * runs on the main thread.
      */
     internal fun fetchCredentials(onResult: (Map<*, *>?, String?) -> Unit) {
+        // Answered exactly once, by whichever comes first: Dart, or the
+        // timeout. A channel whose engine has gone away swallows the call
+        // without ever replying, and the SDK then waits on it forever — which
+        // on a device looks like a live camera that does nothing at all.
+        val answered = AtomicBoolean(false)
+        fun answer(map: Map<*, *>?, failure: String?) {
+            if (!answered.compareAndSet(false, true)) return
+            if (failure != null) Log.w(TAG, "credentials call failed: $failure")
+            onResult(map, failure)
+        }
+
+        main.postDelayed({
+            answer(null, "Timed out waiting for liveness credentials.")
+        }, CREDENTIALS_TIMEOUT_MS)
+
         main.post {
+            Log.i(TAG, "asking Dart for credentials")
             channel.invokeMethod(
                 "getCredentials",
                 null,
                 object : MethodChannel.Result {
                     override fun success(result: Any?) {
-                        onResult(result as? Map<*, *>, null)
+                        answer(result as? Map<*, *>, null)
                     }
 
                     override fun error(code: String, message: String?, details: Any?) {
-                        onResult(null, message ?: code)
+                        answer(null, message ?: code)
                     }
 
                     override fun notImplemented() {
-                        onResult(null, "Credentials provider is not implemented.")
+                        answer(null, "Credentials provider is not implemented.")
                     }
                 }
             )
@@ -171,8 +216,18 @@ class TrydosWalletPlugin :
     }
 
     companion object {
+        private const val TAG = "TrydosLiveness"
         private const val CHANNEL = "trydos_wallet/face_liveness"
         private const val REQUEST_CODE = 0x11FE
+
+        /**
+         * How long the SDK may wait on one credentials call.
+         *
+         * The fetch is two HTTPS round trips through Dart (and a session
+         * renewal if the first is rejected), so this is loose; it exists to
+         * turn a silent hang into an error the screen can show.
+         */
+        private const val CREDENTIALS_TIMEOUT_MS = 20_000L
 
         const val ERROR_SETUP = "SETUP_FAILED"
         const val ERROR_CANCELLED = "CANCELLED"

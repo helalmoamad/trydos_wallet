@@ -169,9 +169,21 @@ class TrydosWallet {
   /// Hosts read [isPresentingNativeScreen]; they never set it.
   static void beginNativeScreen() => _nativeScreenDepth++;
 
+  /// Lowers the flag, but not at once.
+  ///
+  /// The `resumed` lifecycle event arrives *after* the native screen has
+  /// closed and the call has returned. Clearing the flag immediately means
+  /// that last event finds it already down, and the host locks the screen the
+  /// user has just come back to — the very thing the flag exists to prevent.
   static void endNativeScreen() {
-    if (_nativeScreenDepth > 0) _nativeScreenDepth--;
+    Timer(_nativeScreenGrace, () {
+      if (_nativeScreenDepth > 0) _nativeScreenDepth--;
+    });
   }
+
+  /// Long enough to cover the trailing lifecycle event, short enough that a
+  /// host lock the user actually wants is not deferred noticeably.
+  static const Duration _nativeScreenGrace = Duration(milliseconds: 800);
 
   /// Payment codes delivered out-of-band by the HOST app — a universal link, an
   /// Android app link, a custom-scheme URL, or a notification tap. The wallet UI

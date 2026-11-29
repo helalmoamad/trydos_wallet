@@ -16,11 +16,19 @@ const Set<String> _sensitiveHeaders = <String>{
   'x-api-key',
   'x-auth-token',
   'x-refresh-token',
+  // Carried by the re-verification flow instead of a bearer token: a step
+  // token stands in for the user's session, so it is as good as one.
+  'x-step-token',
+  'x-face-step-token',
 };
 
 /// Body/query keys whose values must never be logged in full.
 final RegExp _sensitiveKeyPattern = RegExp(
-  r'(token|password|passwd|pin|secret|otp|credential|jwt|api[_-]?key|'
+  r'(token|password|passwd|passcode|pin|secret|otp|credential|jwt|'
+  // accessKeyId is the other half of an AWS credential pair, handed out by
+  // the liveness credentials route. `secretAccessKey` was already caught by
+  // `secret`; this one matched nothing and was printed in full.
+  r'access[_-]?key|api[_-]?key|'
   r'authorization|cvv|card[_-]?number|pan)',
   caseSensitive: false,
 );
