@@ -195,7 +195,8 @@ class _MerchantPaymentsPageState extends State<MerchantPaymentsPage> {
     }
 
     final isLoadingMore =
-        state.merchantPaymentsStatus == WalletStatus.loading && items.isNotEmpty;
+        state.merchantPaymentsStatus == WalletStatus.loading &&
+        items.isNotEmpty;
 
     return RefreshIndicator(
       onRefresh: _refresh,

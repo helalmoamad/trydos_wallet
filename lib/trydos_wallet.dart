@@ -37,6 +37,15 @@ export 'src/services/merchant_payment_controller.dart';
 export 'src/services/pending_merchant_payment_store.dart';
 export 'src/utils/decimal_amount.dart';
 export 'src/utils/payment_code.dart';
+
+// AWS Face Liveness. Exported so a host app can drive the challenge itself —
+// the sign-in step-up lives in the host, not here, and reaching for the
+// method channel directly would couple it to a private contract that can
+// change under it without warning.
+export 'src/services/face_liveness_detector.dart';
+export 'src/services/face_liveness_controller.dart';
+export 'src/services/platform_face_liveness_detector.dart';
+export 'src/services/kyc_liveness_api_service.dart';
 export 'src/utils/payment_link.dart';
 export 'src/screens/widgets/home_page_widgets/payment_code_launcher.dart';
 export 'src/utils/merchant_payment_errors.dart';

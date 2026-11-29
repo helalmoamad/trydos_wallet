@@ -13,7 +13,6 @@ import 'package:trydos_wallet/src/services/qr_login_api_service.dart';
 import 'package:trydos_wallet/src/services/sessions_api_service.dart';
 import 'package:trydos_wallet/src/services/media_api_service.dart';
 import 'package:trydos_wallet/src/services/kyc_api_service.dart';
-import 'package:trydos_wallet/src/services/kyc_liveness_api_service.dart';
 import 'package:trydos_wallet/src/services/kyc_compare_face_api_service.dart';
 import 'package:trydos_wallet/src/services/merchant_payments_api_service.dart';
 import 'package:trydos_wallet/src/services/payment_requests_api_service.dart';
@@ -42,7 +41,6 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     BankDepositsApiService? depositApi,
     MediaApiService? mediaApi,
     KycApiService? kycApi,
-    KycLivenessApiService? kycLivenessApi,
     KycCompareFaceApiService? kycCompareFaceApi,
     TransferPurposesApiService? transferPurposesApi,
     PaymentRequestsApiService? paymentRequestsApi,
@@ -71,7 +69,6 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
        _depositApi = depositApi ?? BankDepositsApiService(),
        _mediaApi = mediaApi ?? MediaApiService(),
        _kycApi = kycApi ?? KycApiService(),
-       _kycLivenessApi = kycLivenessApi ?? KycLivenessApiService(),
        _kycCompareFaceApi = kycCompareFaceApi ?? KycCompareFaceApiService(),
        _transferPurposesApi =
            transferPurposesApi ?? TransferPurposesApiService(),
@@ -144,9 +141,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     on<WalletKycSessionResetRequested>(_onKycSessionResetRequested);
     on<WalletKycAnalyzeIdRequested>(_onKycAnalyzeIdRequested);
     on<WalletKycAnalyzeIdResetRequested>(_onKycAnalyzeIdResetRequested);
-    on<WalletKycLivenessRequested>(_onKycLivenessRequested);
     on<WalletKycLivenessResetRequested>(_onKycLivenessResetRequested);
-    on<WalletKycSelfieCaptured>(_onKycSelfieCaptured);
     on<WalletKycAwsLivenessSucceeded>(_onKycAwsLivenessSucceeded);
     on<WalletKycSessionIdChanged>(_onKycSessionIdChanged);
     on<WalletKycCompareFaceRequested>(_onKycCompareFaceRequested);
@@ -203,7 +198,6 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   final BankDepositsApiService _depositApi;
   final MediaApiService _mediaApi;
   final KycApiService _kycApi;
-  final KycLivenessApiService _kycLivenessApi;
   final KycCompareFaceApiService _kycCompareFaceApi;
   final TransferPurposesApiService _transferPurposesApi;
   final PaymentRequestsApiService _paymentRequestsApi;
@@ -2339,70 +2333,6 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     }
   }
 
-  Future<void> _onKycLivenessRequested(
-    WalletKycLivenessRequested event,
-    Emitter<WalletState> emit,
-  ) async {
-    emit(state.copyWith(kycLivenessStatus: WalletStatus.loading));
-
-    try {
-      final result = await _kycLivenessApi.liveness(
-        faceImageData: event.faceImageData,
-        challengeStep: event.challengeStep,
-        crop: true,
-      );
-
-      if (result.isFailure || result.data == null) {
-        emit(
-          state.copyWith(
-            kycLivenessStatus: WalletStatus.failure,
-            kycLivenessErrorMessage:
-                result.errorMessage ?? 'Liveness check failed',
-          ),
-        );
-        return;
-      }
-
-      final data = result.data!;
-
-      if (data.isLive && data.faceImageData != null) {
-        // Only the front-facing (`look_straight`) challenge image is kept as
-        // the canonical selfie shown in the green frame and sent to
-        // compare-face/submit. The later turn challenges still update
-        // `selfieImageData` (for the per-challenge liveness gate) but must NOT
-        // overwrite the front face.
-        final isFrontChallenge = event.challengeStep == 'look_straight';
-        emit(
-          state.copyWith(
-            kycLivenessStatus: WalletStatus.success,
-            selfieImageData: data.faceImageData,
-            kycFrontSelfieImageData: isFrontChallenge
-                ? data.faceImageData
-                : state.kycFrontSelfieImageData,
-            kycLivenessConfidence: data.metrics?.confidence,
-            kycLivenessErrorMessage: null,
-          ),
-        );
-      } else {
-        emit(
-          state.copyWith(
-            kycLivenessStatus: WalletStatus.failure,
-            kycLivenessErrorMessage: 'Liveness verification failed',
-            selfieImageData: null,
-          ),
-        );
-      }
-    } catch (e) {
-      emit(
-        state.copyWith(
-          kycLivenessStatus: WalletStatus.failure,
-          kycLivenessErrorMessage: e.toString(),
-          selfieImageData: null,
-        ),
-      );
-    }
-  }
-
   void _onKycLivenessResetRequested(
     WalletKycLivenessResetRequested event,
     Emitter<WalletState> emit,
@@ -2411,29 +2341,6 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
       state.copyWith(
         kycLivenessStatus: WalletStatus.initial,
         selfieImageData: null,
-        kycLivenessErrorMessage: null,
-      ),
-    );
-  }
-
-  /// Records the selfie the app captured after the face-mesh stage.
-  ///
-  /// Sets it in both slots the submit step reads, and clears any liveness
-  /// confidence left over from an earlier attempt — there is no measurement
-  /// behind this image, and submit omits the field rather than send a number
-  /// nothing produced.
-  void _onKycSelfieCaptured(
-    WalletKycSelfieCaptured event,
-    Emitter<WalletState> emit,
-  ) {
-    KycTrace.ok('selfie captured', {
-      'image': KycTrace.image(event.selfieImageData),
-    });
-    emit(
-      state.copyWith(
-        kycLivenessStatus: WalletStatus.success,
-        selfieImageData: event.selfieImageData,
-        kycFrontSelfieImageData: event.selfieImageData,
         kycLivenessErrorMessage: null,
       ),
     );
@@ -2599,10 +2506,13 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
             'backImageData': backPayload,
           'selfieImageData': selfiePayload,
           'selfieVsIdScore': data.matchScore ?? 0,
-          // No livenessConfidence: the app captures the selfie itself and
-          // measures nothing, and §5.7 does not list the field as required.
-          // Sending a made-up number would read as a passing liveness score
-          // and disable the backend's KYC_MIN_LIVENESS check.
+          // AWS's own verdict on the streamed challenge, untouched. The only
+          // writer of this field is the AWS path — the single-frame route's
+          // face-*detection* confidence (~99 for anything face-shaped) is
+          // gone, so a number here can no longer be a fabricated pass that
+          // disables the backend's KYC_MIN_LIVENESS check.
+          if (state.kycLivenessConfidence != null)
+            'livenessConfidence': state.kycLivenessConfidence,
           'extracted': {
             'idType': extracted?.idType ?? '',
             'country': extracted?.country ?? '',

@@ -16,6 +16,10 @@ public class TrydosWalletPlugin: NSObject, FlutterPlugin {
     static let errorCancelled = "CANCELLED"
     static let errorCamera = "CAMERA_PERMISSION"
     static let errorLandscape = "LANDSCAPE"
+    static let errorFramerate = "CAMERA_TOO_SLOW"
+
+    /// The AWS session was already used — Dart must create a new one.
+    static let errorSessionSpent = "SESSION_SPENT"
 
     private let channel: FlutterMethodChannel
 
@@ -103,7 +107,16 @@ public class TrydosWalletPlugin: NSObject, FlutterPlugin {
             }
         )
         self.presenter = presenter
-        presenter.present(from: host, sessionId: sessionId, region: region)
+        presenter.present(
+            from: host,
+            sessionId: sessionId,
+            region: region,
+            // A Flutter app never changes the device locale, so the component
+            // is told the app's language explicitly or it reads English.
+            languageTag: args["languageTag"] as? String ?? "en",
+            palette: args["palette"] as? [String: Int] ?? [:],
+            disableStartView: args["disableStartView"] as? Bool ?? false
+        )
     }
 
     private func finish(_ outcome: FaceLivenessOutcome) {

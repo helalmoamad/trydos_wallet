@@ -19,6 +19,10 @@ import AWSPluginsCore
 /// ships as a Swift package that CocoaPods cannot pull, so a host that has not
 /// added it still builds — [isAvailable] simply answers false and the flow
 /// says so up front instead of failing once the user has photographed their ID.
+///
+/// Signatures here match `amplify-ui-swift-liveness` 1.2+ (`disableStartView`
+/// landed in 1.2.0). An older package fails to compile rather than silently
+/// showing the start view.
 final class FaceLivenessPresenter {
 
     typealias CredentialsProvider =
@@ -41,6 +45,11 @@ final class FaceLivenessPresenter {
     /// the view can disappear, and Dart must hear exactly one answer.
     private var finished = false
 
+    /// An AWS session is single-use. A second presentation on the same one
+    /// fails with "Liveness session is in progress", so the screen is only
+    /// ever shown once per presenter.
+    private var presentedOnce = false
+
     init(
         credentialsProvider: @escaping CredentialsProvider,
         onFinished: @escaping (FaceLivenessOutcome) -> Void
@@ -49,12 +58,25 @@ final class FaceLivenessPresenter {
         self.onFinished = onFinished
     }
 
-    func present(from host: UIViewController, sessionId: String, region: String) {
+    func present(
+        from host: UIViewController,
+        sessionId: String,
+        region: String,
+        languageTag: String,
+        palette: [String: Int],
+        disableStartView: Bool
+    ) {
+        guard !presentedOnce else { return }
+        presentedOnce = true
+
         #if canImport(FaceLiveness)
         let view = FaceLivenessDetectorView(
             sessionID: sessionId,
-            region: region,
             credentialsProvider: AmplifyCredentialsAdapter(provider: credentialsProvider),
+            region: region,
+            // The app has already explained itself and framed the face; the
+            // component's own "get ready" screen would ask a second time.
+            disableStartView: disableStartView,
             isPresented: .constant(true),
             onCompletion: { [weak self] result in
                 switch result {
@@ -63,14 +85,26 @@ final class FaceLivenessPresenter {
                 case .failure(let error):
                     self?.finish(.failed(
                         code: Self.code(for: error),
-                        message: String(describing: error)
+                        message: Self.describe(error)
                     ))
                 }
             }
         )
+        // A Flutter app changes its language internally and never touches the
+        // device locale, so the component would read English however the
+        // wallet is being read. The oval and the light sequence stay as AWS
+        // ships them — they are accuracy features, not decoration.
+        .environment(\.locale, Locale(identifier: languageTag.isEmpty ? "en" : languageTag))
+        .tint(Self.color(palette["primary"]) ?? .accentColor)
 
         let controller = UIHostingController(rootView: view)
         controller.modalPresentationStyle = .fullScreen
+        // Dismissing by swipe would leave Dart waiting on a challenge that no
+        // longer has a screen.
+        controller.isModalInPresentation = true
+        if let background = Self.color(palette["background"]) {
+            controller.view.backgroundColor = UIColor(background)
+        }
         presented = controller
         host.present(controller, animated: true)
         #else
@@ -93,12 +127,59 @@ final class FaceLivenessPresenter {
         }
     }
 
+    /// ARGB from the channel, as Flutter's `Color.value` encodes it.
+    private static func color(_ argb: Int?) -> Color? {
+        guard let argb = argb else { return nil }
+        return Color(
+            .sRGB,
+            red: Double((argb >> 16) & 0xFF) / 255,
+            green: Double((argb >> 8) & 0xFF) / 255,
+            blue: Double(argb & 0xFF) / 255,
+            opacity: Double((argb >> 24) & 0xFF) / 255
+        )
+    }
+
     #if canImport(FaceLiveness)
+    /// Everything the SDK will tell us about a failure.
+    ///
+    /// `String(describing:)` alone prints the type for some of these values,
+    /// which left every failure indistinguishable from every other. The mirror
+    /// walk survives the SDK reshaping its error type between versions.
+    static func describe(_ error: Error) -> String {
+        var parts = [String(reflecting: type(of: error))]
+
+        let localized = error.localizedDescription
+        if !localized.isEmpty { parts.append("message=\(localized)") }
+
+        let mirror = Mirror(reflecting: error)
+        for child in mirror.children {
+            guard let label = child.label else { continue }
+            parts.append("\(label)=\(child.value)")
+        }
+        // Enum cases carry no children; their case name is the whole signal.
+        if mirror.children.isEmpty {
+            parts.append("value=\(String(describing: error))")
+        }
+
+        if let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] {
+            parts.append("underlying=\(underlying)")
+        }
+        return parts.joined(separator: " | ")
+    }
+
     /// Maps the SDK's failures onto the codes Dart branches on.
     private static func code(for error: Error) -> String {
-        let text = String(describing: error).lowercased()
+        let text = describe(error).lowercased()
         if text.contains("landscape") { return TrydosWalletPlugin.errorLandscape }
         if text.contains("cancel") { return TrydosWalletPlugin.errorCancelled }
+        if text.contains("session is in progress") || text.contains("sessionnotfound") {
+            // The session was already spent; Dart must create a new one rather
+            // than retry this challenge.
+            return TrydosWalletPlugin.errorSessionSpent
+        }
+        if text.contains("framerate") || text.contains("frame rate") {
+            return TrydosWalletPlugin.errorFramerate
+        }
         if text.contains("camera") || text.contains("permission") {
             return TrydosWalletPlugin.errorCamera
         }

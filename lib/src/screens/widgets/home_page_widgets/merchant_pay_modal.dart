@@ -641,8 +641,10 @@ class _MerchantPayModalState extends State<MerchantPayModal> {
         ),
         SizedBox(height: 10.h),
         Text(
-          AppStrings.get(state.languageCode, 'merchant_pay_title')
-              .toUpperCase(),
+          AppStrings.get(
+            state.languageCode,
+            'merchant_pay_title',
+          ).toUpperCase(),
           style: context.textTheme.bodyMedium?.mq.copyWith(
             color: _ink,
             fontSize: 13.sp,
@@ -743,9 +745,8 @@ class _MerchantPayModalState extends State<MerchantPayModal> {
                   SizedBox(width: 15.w),
                   if (!isLoading)
                     GestureDetector(
-                      onTap: () => setState(
-                        () => _isBalanceHidden = !_isBalanceHidden,
-                      ),
+                      onTap: () =>
+                          setState(() => _isBalanceHidden = !_isBalanceHidden),
                       child: SvgPicture.asset(
                         TrydosWalletAssets.hide,
                         colorFilter: const ColorFilter.mode(
@@ -1051,7 +1052,10 @@ class _MerchantPayModalState extends State<MerchantPayModal> {
   Widget _buildKycBanner(WalletState state) {
     return _buildNote(
       AppStrings.get(state.languageCode, 'merchant_error_kyc_required'),
-      action: AppStrings.get(state.languageCode, 'merchant_verify_identity_cta'),
+      action: AppStrings.get(
+        state.languageCode,
+        'merchant_verify_identity_cta',
+      ),
       onAction: _routeToVerification,
     );
   }

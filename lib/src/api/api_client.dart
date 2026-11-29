@@ -99,9 +99,7 @@ class ApiClient {
     // handshake.
     // _dio.interceptors.add(ApiErrorInterceptor()); // Removed in favor of direct handling
     _dio.interceptors.add(ApiDebugInterceptor(enabled: debug));
-    _dio.interceptors.add(
-      ApiAuthInterceptor(emitAuthEvents: emitAuthEvents),
-    );
+    _dio.interceptors.add(ApiAuthInterceptor(emitAuthEvents: emitAuthEvents));
     // Capture every request/response into the in-app network inspector.
     // Not registered at all in release builds — see ApiLogStore.isAvailable.
     if (ApiLogStore.isAvailable) {

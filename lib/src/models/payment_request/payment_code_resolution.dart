@@ -31,11 +31,7 @@ enum ResolvedCodeKind {
 /// }
 /// ```
 class PaymentCodeResolution {
-  const PaymentCodeResolution({
-    required this.kind,
-    this.peer,
-    this.merchant,
-  });
+  const PaymentCodeResolution({required this.kind, this.peer, this.merchant});
 
   final ResolvedCodeKind kind;
 

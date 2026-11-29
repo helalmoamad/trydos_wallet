@@ -107,7 +107,10 @@ class ApiLogInterceptor extends Interceptor {
   }
 
   @override
-  void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) {
     if (!ApiLogStore.isAvailable) {
       handler.next(response);
       return;
@@ -160,13 +163,15 @@ class ApiLogInterceptor extends Interceptor {
           requestHeaders: redactHeaders(
             Map<String, dynamic>.from(options.headers),
           ),
-          queryParameters: redactData(
-            Map<String, dynamic>.from(options.queryParameters),
-          ) as Map<String, dynamic>,
+          queryParameters:
+              redactData(Map<String, dynamic>.from(options.queryParameters))
+                  as Map<String, dynamic>,
           requestBody: _stringify(redactData(options.data)),
           statusCode: statusCode,
           responseHeaders: redactHeaders(
-            responseHeaders.map((key, value) => MapEntry(key, value.join(', '))),
+            responseHeaders.map(
+              (key, value) => MapEntry(key, value.join(', ')),
+            ),
           ).map((key, value) => MapEntry(key, value.toString())),
           responseBody: _stringify(redactData(responseBody)),
           errorMessage: errorMessage,
@@ -186,9 +191,7 @@ class ApiLogInterceptor extends Interceptor {
     if (body is String) {
       text = body;
     } else if (body is FormData) {
-      final fields = body.fields
-          .map((e) => '${e.key}: ${e.value}')
-          .join('\n');
+      final fields = body.fields.map((e) => '${e.key}: ${e.value}').join('\n');
       final files = body.files
           .map((e) => '${e.key}: <file ${e.value.filename ?? ''}>')
           .join('\n');

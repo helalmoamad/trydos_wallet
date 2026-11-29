@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Every string the Amplify Liveness component shows.
+
+  The `name`s are the library's contract and must not change; redefining them
+  here overrides the SDK's own values. Android picks the file by *system*
+  locale, and a Flutter app changes language without touching that — see
+  FaceLivenessActivity.attachBaseContext, which forces the app's locale on
+  this activity so these files are actually reached.
+-->
+<resources>
+    <string name="amplify_ui_liveness_challenge_connecting">جارٍ الاتصال</string>
+    <string name="amplify_ui_liveness_challenge_instruction_hold_face_during_freshness">ثبّت وجهك</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face">ضع وجهك أمام الكاميرا</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_closer">اقترب قليلاً</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_further">ابتعد قليلاً</string>
+    <string name="amplify_ui_liveness_challenge_instruction_multiple_faces_detected">وجه واحد فقط في كل فحص</string>
+    <string name="amplify_ui_liveness_challenge_recording_indicator_label">تسجيل</string>
+    <string name="amplify_ui_liveness_challenge_verifying">جارٍ التحقق</string>
+    <string name="amplify_ui_liveness_get_ready_begin_check">ابدأ الفحص المرئي</string>
+    <string name="amplify_ui_liveness_get_ready_center_face_label">وسّط وجهك</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_description">يعرض هذا الفحص أضواءً ملوّنة متغيّرة.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_description">يعرض هذا الفحص أضواءً ملوّنة متغيّرة. قد يشعر عدد قليل من الأشخاص بانزعاج أو تحدث لديهم نوبة بسبب الأضواء الوامضة.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_dismiss">حسناً</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_title">تنبيه الحساسية للضوء</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_title">تنبيه الحساسية للضوء</string>
+</resources>

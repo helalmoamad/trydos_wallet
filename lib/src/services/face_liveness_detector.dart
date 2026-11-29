@@ -17,6 +17,10 @@ enum FaceLivenessErrorKind {
   /// The user backed out before the challenge finished.
   cancelled,
 
+  /// The AWS session had already been used. A new one must be created —
+  /// never re-present a spent id.
+  sessionSpent,
+
   /// Anything else — SDK setup, network, an unmapped AWS error.
   setupFailed,
 }
@@ -65,10 +69,26 @@ abstract class FaceLivenessDetector {
   /// Completing normally means only that the challenge ran; the verdict is
   /// read afterwards from `GET /liveness-aws?sessionId=`. Throws a
   /// [FaceLivenessException] when the run ended without one.
+  ///
+  /// [languageTag] is the app's own locale. Android resolves the component's
+  /// strings by *system* locale, and a Flutter app changes language without
+  /// touching that — so an Arabic wallet shows an English challenge unless
+  /// the tag is passed through.
+  ///
+  /// [palette] recolours the parts AWS allows: the oval and the light
+  /// sequence are fixed accuracy features, everything else is the host's.
+  /// Keys are Material roles (`primary`, `onPrimary`, `background`, …) and
+  /// values are ARGB ints.
+  ///
+  /// [disableStartView] skips the component's own "get ready" screen so the
+  /// challenge begins as soon as it opens.
   Future<void> present({
     required String sessionId,
     required String region,
     required FaceLivenessCredentialsProvider credentialsProvider,
+    String languageTag = 'en',
+    Map<String, int> palette = const {},
+    bool disableStartView = false,
   });
 
   /// Whether this build can actually run the challenge.

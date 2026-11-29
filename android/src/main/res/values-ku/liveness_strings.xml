@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Every string the Amplify Liveness component shows.
+
+  The `name`s are the library's contract and must not change; redefining them
+  here overrides the SDK's own values. Android picks the file by *system*
+  locale, and a Flutter app changes language without touching that — see
+  FaceLivenessActivity.attachBaseContext, which forces the app's locale on
+  this activity so these files are actually reached.
+-->
+<resources>
+    <string name="amplify_ui_liveness_challenge_connecting">پەیوەندی دەکرێت</string>
+    <string name="amplify_ui_liveness_challenge_instruction_hold_face_during_freshness">ڕووخسارت بجوڵێنە مەکە</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face">ڕووخسارت لەبەردەم کامێراکە دابنێ</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_closer">کەمێک نزیک ببەوە</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_further">کەمێک دوور بکەوە</string>
+    <string name="amplify_ui_liveness_challenge_instruction_multiple_faces_detected">تەنها یەک ڕووخسار بۆ هەر پشکنینێک</string>
+    <string name="amplify_ui_liveness_challenge_recording_indicator_label">تۆمارکردن</string>
+    <string name="amplify_ui_liveness_challenge_verifying">پشکنین دەکرێت</string>
+    <string name="amplify_ui_liveness_get_ready_begin_check">دەستپێکردنی پشکنینی ڤیدیۆیی</string>
+    <string name="amplify_ui_liveness_get_ready_center_face_label">ڕووخسارت لە ناوەڕاست دابنێ</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_description">ئەم پشکنینە ڕووناکی ڕەنگاوڕەنگ دەنوێنێت.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_description">ئەم پشکنینە ڕووناکی ڕەنگاوڕەنگ دەنوێنێت. ژمارەیەکی کەم لە کەسان لەوانەیە ناڕەحەتی یان فێڵێکیان بۆ دروست بێت لە ڕووناکیی لێدەر.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_dismiss">تێگەیشتم</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_title">ئاگاداری هەستیاری بە ڕووناکی</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_title">ئاگاداری هەستیاری بە ڕووناکی</string>
+</resources>

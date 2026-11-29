@@ -8,10 +8,15 @@
         <!-- Portrait-locked on purpose: AWS refuses to run the challenge in
              landscape (MOBILE_LANDSCAPE_ERROR). Not exported — only this
              plugin starts it. -->
+        <!-- configChanges is load-bearing, not tidiness: every recreation
+             re-enters onCreate with a sessionId AWS has already burned, and
+             the run dies with "Liveness session is in progress". The activity
+             handles these itself rather than being rebuilt. -->
         <activity
             android:name=".FaceLivenessActivity"
             android:exported="false"
             android:screenOrientation="portrait"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|navigation|uiMode"
             android:theme="@style/Theme.TrydosFaceLiveness" />
     </application>
 

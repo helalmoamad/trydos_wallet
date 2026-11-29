@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../config/trydos_wallet_config.dart';
 import '../models/kyc/kyc_aws_liveness.dart';
 import 'face_liveness_detector.dart';
 
@@ -43,13 +44,22 @@ class PlatformFaceLivenessDetector implements FaceLivenessDetector {
     required String sessionId,
     required String region,
     required FaceLivenessCredentialsProvider credentialsProvider,
+    String languageTag = 'en',
+    Map<String, int> palette = const {},
+    bool disableStartView = false,
   }) async {
     _installHandler();
     _activeProvider = credentialsProvider;
+    // The host must not treat the detector's window as a trip to the
+    // background: a passcode lock or a route home here kills the stream.
+    TrydosWallet.beginNativeScreen();
     try {
       await _channel.invokeMethod<void>('present', <String, dynamic>{
         'sessionId': sessionId,
         'region': region,
+        'languageTag': languageTag,
+        'palette': palette,
+        'disableStartView': disableStartView,
       });
     } on MissingPluginException catch (e) {
       throw FaceLivenessException(
@@ -64,6 +74,7 @@ class PlatformFaceLivenessDetector implements FaceLivenessDetector {
       );
     } finally {
       _activeProvider = null;
+      TrydosWallet.endNativeScreen();
     }
   }
 
@@ -123,6 +134,8 @@ class PlatformFaceLivenessDetector implements FaceLivenessDetector {
         return FaceLivenessErrorKind.landscape;
       case 'CANCELLED':
         return FaceLivenessErrorKind.cancelled;
+      case 'SESSION_SPENT':
+        return FaceLivenessErrorKind.sessionSpent;
       default:
         return FaceLivenessErrorKind.setupFailed;
     }

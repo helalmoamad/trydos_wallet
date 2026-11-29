@@ -94,10 +94,21 @@ class TrydosWalletPlugin :
             return
         }
 
+        // Both are read in attachBaseContext, which runs before the Intent is
+        // readable, so they travel as statics rather than extras.
+        FaceLivenessActivity.pendingLanguageTag =
+            call.argument<String>("languageTag").orEmpty()
+        FaceLivenessActivity.pendingPalette =
+            call.argument<Map<String, Int>>("palette").orEmpty()
+
         pendingResult = result
         val intent = Intent(host, FaceLivenessActivity::class.java).apply {
             putExtra(FaceLivenessActivity.EXTRA_SESSION_ID, sessionId)
             putExtra(FaceLivenessActivity.EXTRA_REGION, region)
+            putExtra(
+                FaceLivenessActivity.EXTRA_DISABLE_START_VIEW,
+                call.argument<Boolean>("disableStartView") ?: false,
+            )
         }
         host.startActivityForResult(intent, REQUEST_CODE)
     }
@@ -166,6 +177,9 @@ class TrydosWalletPlugin :
         const val ERROR_CAMERA = "CAMERA_PERMISSION"
         const val ERROR_LANDSCAPE = "LANDSCAPE"
         const val ERROR_FRAMERATE = "CAMERA_TOO_SLOW"
+
+        /** The AWS session was already used — Dart must create a new one. */
+        const val ERROR_SESSION_SPENT = "SESSION_SPENT"
 
         /**
          * The attached plugin, so the hosted activity can reach the channel.

@@ -67,8 +67,7 @@ abstract class PaymentLink {
     for (var i = 0; i + pathPrefix.length < segments.length; i++) {
       final matchesPrefix = List.generate(
         pathPrefix.length,
-        (offset) =>
-            segments[i + offset].toLowerCase() == pathPrefix[offset],
+        (offset) => segments[i + offset].toLowerCase() == pathPrefix[offset],
       ).every((matched) => matched);
 
       if (matchesPrefix) {

@@ -46,7 +46,8 @@ class MerchantPaymentsApiService {
     return _client.get<PaymentCodeResolution>(
       ApiPaths.lookupPaymentRequest(code),
       options: _languageOptions(languageCode),
-      fromJson: (d) => PaymentCodeResolution.fromJson(d as Map<String, dynamic>),
+      fromJson: (d) =>
+          PaymentCodeResolution.fromJson(d as Map<String, dynamic>),
     );
   }
 
@@ -94,7 +95,8 @@ class MerchantPaymentsApiService {
       ApiPaths.payMerchantPayment(paymentId),
       data: data,
       options: _languageOptions(languageCode),
-      fromJson: (d) => MerchantPaymentResult.fromJson(d as Map<String, dynamic>),
+      fromJson: (d) =>
+          MerchantPaymentResult.fromJson(d as Map<String, dynamic>),
     );
   }
 

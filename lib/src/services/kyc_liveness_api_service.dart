@@ -1,19 +1,20 @@
 import '../api/api.dart';
 import '../config/trydos_wallet_config.dart';
 import '../models/kyc/kyc_aws_liveness.dart';
-import '../models/kyc/kyc_liveness_response.dart';
 
-/// API service for KYC liveness.
+/// API service for AWS Face Liveness.
 ///
-/// Two paths live here. [createAwsSession] / [awsCredentials] / [awsResult]
-/// drive AWS Face Liveness, which is the path enrolment should use: AWS judges
-/// the person and returns a confidence NestJS can threshold.
+/// [createAwsSession] / [awsCredentials] / [awsResult] are the whole of it:
+/// AWS judges the person from a live stream and returns a confidence NestJS
+/// can threshold.
 ///
-/// [liveness] is the older single-frame head-pose check. It is kept for the
-/// screens still on it, but its `metrics.confidence` is face-*detection*
-/// confidence (~99 whatever the subject is) and must never be submitted as
-/// `livenessConfidence` — doing so silently disables the backend's liveness
-/// threshold.
+/// The older single-frame head-pose route (`POST /api/kyc/liveness`) is gone
+/// deliberately. It was a head-pose check on still frames and not
+/// anti-spoofing — a photo of the user held up on a second phone passed it —
+/// and its `metrics.confidence` was face-*detection* confidence (~99 for
+/// anything face-shaped), so submitting it as `livenessConfidence` disabled
+/// the backend's own liveness threshold. The KYC team has already closed it
+/// for re-verification.
 class KycLivenessApiService {
   KycLivenessApiService({ApiClient? client})
     : _client = client ?? TrydosWallet.kycApiClient;
@@ -60,25 +61,6 @@ class KycLivenessApiService {
       queryParameters: {'sessionId': sessionId},
       fromJson: (d) =>
           KycAwsLivenessResult.fromJson(Map<String, dynamic>.from(d as Map)),
-    );
-  }
-
-  /// Single-frame head-pose check. See the class doc before using its
-  /// confidence for anything.
-  Future<ApiResult<KycLivenessResponse>> liveness({
-    required String faceImageData,
-    required String challengeStep,
-    bool crop = true,
-  }) {
-    return _client.post<KycLivenessResponse>(
-      ApiPaths.kycLiveness,
-      data: {
-        'faceImageData': faceImageData,
-        'challengeStep': challengeStep,
-        'crop': crop,
-      },
-      fromJson: (d) =>
-          KycLivenessResponse.fromJson(Map<String, dynamic>.from(d as Map)),
     );
   }
 }

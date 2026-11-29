@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Every string the Amplify Liveness component shows.
+
+  The `name`s are the library's contract and must not change; redefining them
+  here overrides the SDK's own values. Android picks the file by *system*
+  locale, and a Flutter app changes language without touching that — see
+  FaceLivenessActivity.attachBaseContext, which forces the app's locale on
+  this activity so these files are actually reached.
+-->
+<resources>
+    <string name="amplify_ui_liveness_challenge_connecting">Bağlanıyor</string>
+    <string name="amplify_ui_liveness_challenge_instruction_hold_face_during_freshness">Sabit durun</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face">Yüzünüzü kameranın önüne getirin</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_closer">Biraz yaklaşın</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_further">Biraz uzaklaşın</string>
+    <string name="amplify_ui_liveness_challenge_instruction_multiple_faces_detected">Her kontrolde yalnızca bir yüz</string>
+    <string name="amplify_ui_liveness_challenge_recording_indicator_label">KAYIT</string>
+    <string name="amplify_ui_liveness_challenge_verifying">Doğrulanıyor</string>
+    <string name="amplify_ui_liveness_get_ready_begin_check">Video kontrolünü başlat</string>
+    <string name="amplify_ui_liveness_get_ready_center_face_label">Yüzünüzü ortalayın</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_description">Bu kontrol renkli ışıklar yakıp söndürür.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_description">Bu kontrol renkli ışıklar yakıp söndürür. Az sayıda kişide yanıp sönen ışıklar rahatsızlık veya nöbete yol açabilir.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_dismiss">Anladım</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_title">Işığa duyarlılık uyarısı</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_title">Işığa duyarlılık uyarısı</string>
+</resources>

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
-import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -13,24 +12,23 @@ import 'package:trydos_wallet/src/constent/assets.dart';
 import 'package:trydos_wallet/src/constent/build_context.dart';
 import 'package:trydos_wallet/src/constent/styles.dart';
 import 'package:trydos_wallet/src/constent/theme/typography.dart';
-import 'package:trydos_wallet/src/screens/kyc/widgets/face_mesh_overlay.dart';
-import 'package:trydos_wallet/src/services/face_tracker.dart';
-import 'package:trydos_wallet/src/utils/face_framing_guide.dart';
 import 'package:trydos_wallet/src/utils/kyc_trace.dart';
 import 'package:trydos_wallet/src/utils/face_light_gate.dart';
 import 'package:trydos_wallet/trydos_wallet.dart';
 
-/// The liveness step: two short stages in the app's own design, then the AWS
+/// The liveness step: a light check in the app's own design, then the AWS
 /// challenge, then a green hold before the ID comparison.
 ///
-/// Stage one reads the room's light; stage two finds the face and asks the
-/// user to frame and hold it, drawing a web over it so they can see they have
-/// been found. Both run off one camera stream — the same frames feed the
-/// luma reading and the face detector.
+/// Our own camera does one job — read the room's light off the stream's luma
+/// plane — and then lets go. A dark or backlit room is worth catching here
+/// because every AWS attempt is billed and a user who fails for the light
+/// learns nothing from the component's own hints.
 ///
-/// The challenge in between belongs to AWS: the native Amplify component owns
-/// its whole screen, and the selfie of record comes back from the server
-/// rather than from this camera.
+/// Everything after that belongs to AWS: the native Amplify component owns
+/// its whole screen, does its own framing, and the selfie of record comes
+/// back from the server rather than from this camera. There is no second
+/// framing stage of ours, and no shot taken here — the image judged live has
+/// to be the image compared against the ID.
 class LiveFaceDetection extends StatefulWidget {
   final Function(String selfiePath)? onSuccessTap;
   final bool isActive;
@@ -41,16 +39,14 @@ class LiveFaceDetection extends StatefulWidget {
 }
 
 enum _Stage {
-  /// "Checking the lighting…" — stage one.
+  /// "Checking the lighting…" — the only stage that is ours.
   checkingLight,
 
-  /// Finding and framing the face — stage two, the web is drawn here.
-  framing,
-
-  /// The shutter has fired and the shot is being prepared.
+  /// AWS has the camera: the native challenge is running.
   capturing,
 
-  /// Captured. The face holds inside a green frame before the flow moves on.
+  /// Passed. The reference image AWS returned holds inside a green frame
+  /// before the flow moves on to the ID comparison.
   passed,
 
   failed,
@@ -58,7 +54,6 @@ enum _Stage {
 
 class _LiveFaceDetectionState extends State<LiveFaceDetection> {
   CameraController? _cameraController;
-  CameraDescription? _cameraDescription;
   static const double _defaultFrontZoomLevel = 1.15;
 
   bool _isCameraInitialized = false;
@@ -73,14 +68,14 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
   bool _didNotifySuccess = false;
   int _flowToken = 0;
 
-  final FaceLightGate _lightGate = FaceLightGate();
-  final FaceFramingGuide _framingGuide = FaceFramingGuide();
-  final FaceTracker _faceTracker = FaceTracker();
+  /// Runs the AWS challenge: the AWS session, the native detector, and the
+  /// verdict read back afterwards.
+  final FaceLivenessController _controller = FaceLivenessController(
+    detector: PlatformFaceLivenessDetector(),
+  );
 
-  /// What the overlay draws, one polyline per contour. Empty until a face is
-  /// found.
-  List<List<Offset>> _meshContours = const [];
-  Size _meshSourceSize = Size.zero;
+  final FaceLightGate _lightGate = FaceLightGate();
+
   double _progress = 0;
 
   /// Throttles light sampling: the stream runs at camera rate, and the light
@@ -100,7 +95,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
   static const Color _blue = Color(0xff388CFF);
   static const Color _green = Color(0xffA3FF38);
   static const Color _red = Color(0xffFF6B6B);
-  static const Color _webPink = Color(0xFFFF8E8E);
 
   @override
   void initState() {
@@ -155,7 +149,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
         (cam) => cam.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,
       );
-      _cameraDescription = frontCamera;
 
       _cameraController = CameraController(
         frontCamera,
@@ -171,13 +164,11 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
       if (!mounted) return;
 
       _lightGate.reset();
-      _framingGuide.reset();
       _lightStageSince = DateTime.now();
       setState(() {
         _isCameraInitialized = true;
         _stage = _Stage.checkingLight;
         _progress = 0;
-        _meshContours = const [];
         _failureMessage = null;
       });
       _resetCameraInactivityTimer();
@@ -274,17 +265,16 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     await _initCamera();
   }
 
-  // ── One stream, both stages ───────────────────────────────────────────────
+  // ── The light gate ────────────────────────────────────────────────────────
 
   Future<void> _onFrame(CameraImage image, int token) async {
     if (!_isTokenValid(token)) return;
 
     switch (_stage) {
       case _Stage.checkingLight:
-        _readLight(image);
-        return;
-      case _Stage.framing:
-        await _trackFace(image, token);
+        // The gate is the whole of our own camera work: once the light is
+        // good enough to be worth a billed attempt, AWS takes the camera.
+        if (_readLight(image)) await _runChallenge(token);
         return;
       case _Stage.capturing:
       case _Stage.passed:
@@ -293,10 +283,13 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     }
   }
 
-  /// Stage one: is the room lit well enough to be worth a billed attempt?
-  void _readLight(CameraImage image) {
+  /// Is the room lit well enough to be worth a billed attempt?
+  ///
+  /// True once the light has passed and the message has been up long enough
+  /// to read — the caller then hands over to AWS.
+  bool _readLight(CameraImage image) {
     final now = DateTime.now();
-    if (now.difference(_lastLightSample) < _lightSampleInterval) return;
+    if (now.difference(_lastLightSample) < _lightSampleInterval) return false;
     _lastLightSample = now;
 
     final sample = measureLumaPlane(
@@ -312,108 +305,131 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     final since = _lightStageSince ?? now;
     final heldLongEnough = now.difference(since) >= _minLightStage;
 
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       _progress = passed ? 1.0 : (_progress + 0.05).clamp(0.0, 0.9).toDouble();
     });
 
-    if (passed && heldLongEnough) _enterFramingStage();
+    if (!passed || !heldLongEnough) return false;
+    KycTrace.ok('light gate passed');
+    return true;
   }
 
-  void _enterFramingStage() {
-    if (_stage != _Stage.checkingLight || !mounted) return;
-    _framingGuide.reset();
-    setState(() {
-      _stage = _Stage.framing;
-      _progress = 0;
-    });
-    _resetCameraInactivityTimer();
-  }
+  // ── The AWS challenge ─────────────────────────────────────────────────────
 
-  /// Stage two: find the face, draw the web on it, and wait for it to settle.
-  Future<void> _trackFace(CameraImage image, int token) async {
-    final camera = _cameraDescription;
-    if (camera == null) return;
-
-    final result = await _faceTracker.process(image, camera, 0);
-    // Null means the previous frame is still in flight — skipped, not failed.
-    if (result == null || !_isTokenValid(token)) return;
-    if (_stage != _Stage.framing) return;
-
-    final ready = _framingGuide.accept(result.frame);
-
-    if (!mounted) return;
-    setState(() {
-      _meshContours = result.contours;
-      _meshSourceSize = result.sourceSize;
-      _progress = _framingGuide.progress;
-    });
-
-    if (ready) await _captureSelfie(token);
-  }
-
-  // ── The selfie ────────────────────────────────────────────────────────────
-
-  /// Takes the selfie the rest of the flow compares against the ID.
+  /// Hands the camera to AWS Face Liveness.
   ///
-  /// Fired by the framing guide, not by a button: the user has already held
-  /// still long enough to satisfy it, and asking them to then press something
-  /// would move the face they just steadied.
-  Future<void> _captureSelfie(int token) async {
-    if (!_isTokenValid(token) || _stage != _Stage.framing) return;
-
+  /// Fired by the light gate rather than by a button: AWS runs its own
+  /// framing — the oval, the hints and the countdown are the component's —
+  /// so a second framing step of ours would only ask for the same thing
+  /// twice.
+  ///
+  /// The selfie of record comes back from the server, and the device captures
+  /// none of its own: the image that was judged live has to be the image that
+  /// is compared against the ID and stored. A locally taken shot, even one
+  /// taken a second after a pass, is one a photo on another phone could have
+  /// supplied.
+  Future<void> _runChallenge(int token) async {
+    if (!_isTokenValid(token) || _stage != _Stage.checkingLight) return;
     final bloc = context.read<WalletBloc>();
+    final languageCode = bloc.state.languageCode;
     _cameraInactivityTimer?.cancel();
     setState(() => _stage = _Stage.capturing);
 
-    final controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized) {
-      _failCapture();
+    // The native component takes the front camera for itself; ours must let
+    // go first or it fails to open.
+    await _releaseCamera();
+    if (mounted) setState(() => _isCameraInitialized = false);
+
+    final outcome = await _controller.run(
+      kycSessionId: bloc.state.kycSessionId,
+      onSessionChanged: (sessionId) {
+        if (!mounted) return;
+        bloc.add(WalletKycSessionIdChanged(sessionId));
+      },
+      // Android resolves the component's strings by system locale, which a
+      // Flutter app never touches. Without this the challenge is English
+      // however the wallet is being read.
+      languageTag: languageCode,
+      palette: _livenessPalette,
+      // The app has already explained itself and framed the face; the
+      // component's own "get ready" screen would ask again.
+      disableStartView: true,
+    );
+
+    if (!mounted || !widget.isActive) return;
+
+    if (!outcome.succeeded) {
+      _failChallenge(outcome);
       return;
     }
 
+    bloc.add(
+      WalletKycAwsLivenessSucceeded(
+        selfieImageData: outcome.selfieImageData!,
+        confidence: outcome.confidence,
+      ),
+    );
+    await _completeWithSelfie(
+      await _saveFaceImageToFile(outcome.selfieImageData!) ?? '',
+    );
+  }
+
+  /// The wallet's own colours, for the parts of the challenge AWS lets us
+  /// style — buttons, text and the error state.
+  ///
+  /// The oval, its placement and the coloured-light sequence are not in here
+  /// and cannot be: AWS documents them as accuracy features, since the server
+  /// judges a live face by how that light falls inside that oval.
+  static Map<String, int> get _livenessPalette => {
+    'primary': _blue.toARGB32(),
+    'onPrimary': Colors.white.toARGB32(),
+    'secondary': _green.toARGB32(),
+    'onSecondary': _ink.toARGB32(),
+    'background': Colors.white.toARGB32(),
+    'onBackground': _ink.toARGB32(),
+    'surface': Colors.white.toARGB32(),
+    'onSurface': _ink.toARGB32(),
+    'error': _red.toARGB32(),
+    'onError': Colors.white.toARGB32(),
+  };
+
+  /// Writes the reference image AWS returned to a file.
+  ///
+  /// The ID-comparison page previews it with `Image.file`.
+  Future<String?> _saveFaceImageToFile(String dataUrl) async {
+    if (dataUrl.trim().isEmpty) return null;
     try {
-      // takePicture cannot run while the stream is on; the stream has done
-      // its job anyway now that the face is framed.
-      if (_isStreaming) {
-        _isStreaming = false;
-        await controller.stopImageStream();
-      }
-
-      final shot = await controller.takePicture();
-      if (!_isTokenValid(token)) return;
-
-      await _bakeOrientation(shot.path);
-      final bytes = await File(shot.path).readAsBytes();
-      if (!_isTokenValid(token)) return;
-
-      final dataUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
-      bloc.add(WalletKycSelfieCaptured(dataUrl));
-
-      await _completeWithSelfie(shot.path);
-    } catch (e) {
-      KycTrace.fail('selfie capture', {'error': e.toString()});
-      _failCapture();
+      final comma = dataUrl.indexOf(',');
+      final base64Part = comma >= 0 ? dataUrl.substring(comma + 1) : dataUrl;
+      final path =
+          '${Directory.systemTemp.path}${Platform.pathSeparator}'
+          'kyc_liveness_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final file = File(path);
+      await file.writeAsBytes(base64Decode(base64Part), flush: true);
+      return file.path;
+    } catch (_) {
+      return null;
     }
   }
 
-  /// Writes the JPEG's EXIF rotation into its pixels.
-  ///
-  /// The server crops the face from these bytes and never reads EXIF, so a
-  /// front-camera shot left at 90° would be compared sideways against the ID.
-  Future<void> _bakeOrientation(String path) async {
-    try {
-      final file = File(path);
-      final decoded = img.decodeImage(await file.readAsBytes());
-      if (decoded == null) return;
-      await file.writeAsBytes(
-        img.encodeJpg(img.bakeOrientation(decoded), quality: 92),
-        flush: true,
-      );
-    } catch (_) {
-      // Keep the original capture if processing fails — a sideways image
-      // still beats no image.
-    }
+  void _failChallenge(FaceLivenessOutcome outcome) {
+    KycTrace.fail('liveness attempt', {
+      'status': outcome.status,
+      'kind': outcome.errorKind?.name,
+      'msg': outcome.errorMessage,
+    });
+    if (!mounted) return;
+    setState(() {
+      _stage = _Stage.failed;
+      _progress = 0;
+      _failureMessage = outcome.errorKind == FaceLivenessErrorKind.cameraBlocked
+          ? AppStrings.get(
+              context.read<WalletBloc>().state.languageCode,
+              'kyc_camera_error',
+            )
+          : null;
+    });
   }
 
   Future<void> _completeWithSelfie(String path) async {
@@ -435,23 +451,12 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     }
   }
 
-  void _failCapture() {
-    if (!mounted) return;
-    setState(() {
-      _stage = _Stage.failed;
-      _progress = 0;
-      _meshContours = const [];
-      _failureMessage = null;
-    });
-  }
-
   Future<void> _restartLiveness() async {
     _flowToken++;
     _didNotifySuccess = false;
     _capturedSelfiePath = null;
     _cameraInactivityTimer?.cancel();
     _lightGate.reset();
-    _framingGuide.reset();
 
     context.read<WalletBloc>().add(const WalletKycLivenessResetRequested());
     if (!mounted) return;
@@ -459,7 +464,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     setState(() {
       _stage = _Stage.checkingLight;
       _progress = 0;
-      _meshContours = const [];
       _failureMessage = null;
     });
 
@@ -482,8 +486,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
         return AppStrings.get(lang, 'kyc_liveness_verifying');
       case _Stage.checkingLight:
         return _lightText(lang);
-      case _Stage.framing:
-        return _framingText(lang);
     }
   }
 
@@ -502,26 +504,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     }
   }
 
-  String _framingText(String lang) {
-    switch (_framingGuide.hint) {
-      case FaceFramingHint.noFace:
-        return AppStrings.get(lang, 'kyc_face_not_found');
-      case FaceFramingHint.moveCloser:
-        return AppStrings.get(lang, 'kyc_face_move_closer');
-      case FaceFramingHint.moveBack:
-        return AppStrings.get(lang, 'kyc_face_move_back');
-      case FaceFramingHint.centreFace:
-        return AppStrings.get(lang, 'kyc_face_centre');
-      case FaceFramingHint.holdSteady:
-        return AppStrings.get(lang, 'kyc_face_hold_steady');
-      case FaceFramingHint.ready:
-        return AppStrings.get(lang, 'kyc_face_ready');
-    }
-  }
-
-  /// Pink while finding the face, green once AWS has passed the person.
-  Color get _webColor => _stage == _Stage.passed ? _green : _webPink;
-
   Color get _borderColor {
     switch (_stage) {
       case _Stage.passed:
@@ -529,7 +511,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
       case _Stage.failed:
         return _red;
       case _Stage.checkingLight:
-      case _Stage.framing:
       case _Stage.capturing:
         return _blue;
     }
@@ -540,7 +521,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     _flowToken++;
     _cameraInactivityTimer?.cancel();
     unawaited(_releaseCamera());
-    unawaited(_faceTracker.close());
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
   }
@@ -616,8 +596,8 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
                       child: _buildCardBody(lang, context),
                     ),
                     ..._corners(),
-                    // The web: the user watches it find their face, grow as
-                    // they lean in, and turn green when they pass.
+                    // Over the preview where the eye already is, rather than
+                    // below the card where it would be missed.
                     if (!_isCameraError && !_isCameraTimedOut)
                       Positioned(
                         left: 0,
@@ -769,7 +749,9 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
       );
     }
 
-    if (_stage == _Stage.passed && _capturedSelfiePath != null) {
+    // Empty when the reference image could not be written to disk; the data
+    // URL still reached the bloc, so the flow goes on without the preview.
+    if (_stage == _Stage.passed && (_capturedSelfiePath ?? '').isNotEmpty) {
       return SizedBox.expand(
         child: Image.file(File(_capturedSelfiePath!), fit: BoxFit.cover),
       );
@@ -846,18 +828,7 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
       child: SizedBox(
         width: previewSize.height,
         height: previewSize.width,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CameraPreview(controller),
-            if (_meshContours.isNotEmpty)
-              FaceMeshOverlay(
-                contours: _meshContours,
-                sourceSize: _meshSourceSize,
-                color: _webColor,
-              ),
-          ],
-        ),
+        child: CameraPreview(controller),
       ),
     );
   }

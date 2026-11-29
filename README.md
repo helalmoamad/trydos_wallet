@@ -190,6 +190,38 @@ TrydosWallet.updateToken('new-token-after-login');
 
 ---
 
+### الخطوة 5: شرط إلزامي لمرحلة التحقق من الوجه (KYC)
+
+تَستخدم مرحلة «تثبيت الوجه» في KYC تحدّي **AWS Face Liveness** ببثٍّ مباشر.
+والكاشف **نشاط أصلي منفصل** (Activity على أندرويد، ViewController على iOS)، لا
+شاشة Flutter. لذلك طوال عمله يُبلّغ Flutter عن دورة الحياة
+`inactive` ثم `hidden`.
+
+**على التطبيق المضيف تعطيل حماية الخلفية وقفل الخمول طوال عمل الكاشف.** إن
+فسّر المضيف هذه الحالة ذهاباً إلى الخلفية — فأظهر قفل رمز المرور أو نفّذ
+انتقالاً يُعيد `MainActivity` إلى المقدّمة — فسيسحب التركيز من شاشة AWS،
+وتُغلق الكاميرا، ويسقط البثّ، ويفشل التحدّي.
+
+الحل: رايةٌ واحدة يفحصها كل مراقب لدورة الحياة في المضيف:
+
+```dart
+// في المضيف
+class AppLifecycleGuard extends WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // لا قفل ولا انتقال خلفية أثناء عمل كاشف AWS.
+    if (TrydosWallet.isPresentingNativeScreen) return;
+    ...
+  }
+}
+```
+
+كذلك يجب أن تكون الكاميرا مُصرَّحة قبل الوصول إلى المرحلة، وأن يبقى التطبيق
+عمودياً — AWS يرفض التحدّي أفقياً (`MOBILE_LANDSCAPE_ERROR`)، والمكتبة تُثبّت
+الاتجاه بنفسها داخل الشاشة.
+
+---
+
 ### تشغيل التطبيق المثال للتجريب
 
 ```bash

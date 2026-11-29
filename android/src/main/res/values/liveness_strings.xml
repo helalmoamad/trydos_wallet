@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Every string the Amplify Liveness component shows.
+
+  The `name`s are the library's contract and must not change; redefining them
+  here overrides the SDK's own values. Android picks the file by *system*
+  locale, and a Flutter app changes language without touching that — see
+  FaceLivenessActivity.attachBaseContext, which forces the app's locale on
+  this activity so these files are actually reached.
+-->
+<resources>
+    <string name="amplify_ui_liveness_challenge_connecting">Connecting</string>
+    <string name="amplify_ui_liveness_challenge_instruction_hold_face_during_freshness">Hold still</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face">Move your face in front of the camera</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_closer">Move closer</string>
+    <string name="amplify_ui_liveness_challenge_instruction_move_face_further">Move back</string>
+    <string name="amplify_ui_liveness_challenge_instruction_multiple_faces_detected">Only one face per check</string>
+    <string name="amplify_ui_liveness_challenge_recording_indicator_label">REC</string>
+    <string name="amplify_ui_liveness_challenge_verifying">Verifying</string>
+    <string name="amplify_ui_liveness_get_ready_begin_check">Start video check</string>
+    <string name="amplify_ui_liveness_get_ready_center_face_label">Center your face</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_description">This check flashes colored lights.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_description">This check flashes colored lights. A small number of people may experience discomfort or a seizure from flashing lights.</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_dismiss">Got it</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_dialog_title">Photosensitivity warning</string>
+    <string name="amplify_ui_liveness_get_ready_photosensitivity_title">Photosensitivity warning</string>
+</resources>

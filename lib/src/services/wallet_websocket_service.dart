@@ -49,10 +49,11 @@ class WalletWebSocketService {
   /// Namespace → the events this service subscribes to on it. Listening to a
   /// given event on a single namespace avoids duplicate dispatch from the
   /// server's cross-namespace user broadcast.
-  static const Map<String, Set<String>> _namespaceEvents = <String, Set<String>>{
-    _walletNamespace: walletEvents,
-    _sessionsNamespace: sessionEvents,
-  };
+  static const Map<String, Set<String>> _namespaceEvents =
+      <String, Set<String>>{
+        _walletNamespace: walletEvents,
+        _sessionsNamespace: sessionEvents,
+      };
 
   final String baseUrl;
   final String token;

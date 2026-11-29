@@ -85,11 +85,8 @@ class TrydosWalletConfig {
     isAndroid: Platform.isAndroid,
   );
 
-  ApiClient createApiClient() => ApiClient(
-    baseUrl: baseUrl,
-    headersConfig: headersConfig,
-    debug: debug,
-  );
+  ApiClient createApiClient() =>
+      ApiClient(baseUrl: baseUrl, headersConfig: headersConfig, debug: debug);
 
   ApiClient createKycApiClient() => ApiClient(
     baseUrl: kycBaseUrl ?? baseUrl,
@@ -151,6 +148,29 @@ class TrydosWallet {
     final pending = _pendingSessionApproval;
     _pendingSessionApproval = null;
     return pending;
+  }
+
+  /// True while this package has a NATIVE screen in front of the Flutter
+  /// view — today only the AWS Face Liveness detector, which is a separate
+  /// Activity on Android and a presented ViewController on iOS.
+  ///
+  /// HOST contract: every lifecycle observer in the host must check this
+  /// before acting on `inactive`/`hidden`. The detector's own window raises
+  /// those states without the app going anywhere, and a host that answers
+  /// them with a passcode lock or a route back to its own activity steals
+  /// focus, closes the camera, and drops the liveness stream mid-challenge.
+  static bool get isPresentingNativeScreen => _nativeScreenDepth > 0;
+
+  /// Counted rather than boolean: a retry can open the next detector before
+  /// the previous one's teardown has run, and a flag would clear too early.
+  static int _nativeScreenDepth = 0;
+
+  /// Internal — bracketed around a native presentation by the package itself.
+  /// Hosts read [isPresentingNativeScreen]; they never set it.
+  static void beginNativeScreen() => _nativeScreenDepth++;
+
+  static void endNativeScreen() {
+    if (_nativeScreenDepth > 0) _nativeScreenDepth--;
   }
 
   /// Payment codes delivered out-of-band by the HOST app — a universal link, an

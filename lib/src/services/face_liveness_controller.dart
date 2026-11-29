@@ -89,9 +89,54 @@ class FaceLivenessController {
   ///
   /// Never throws: every failure comes back as a [FaceLivenessOutcome] so the
   /// screen has one thing to render.
+  /// [languageTag] and [palette] are handed to the native component so the
+  /// challenge speaks the app's language and wears its colours; see
+  /// [FaceLivenessDetector.present].
   Future<FaceLivenessOutcome> run({
     required String? kycSessionId,
     required void Function(String? sessionId) onSessionChanged,
+    String languageTag = 'en',
+    Map<String, int> palette = const {},
+    bool disableStartView = false,
+  }) async {
+    // The first attempt may open or renew the KYC session; a retry has to
+    // carry on with that one rather than the id the caller came in with.
+    var latestSession = kycSessionId;
+    void trackSession(String? sessionId) {
+      latestSession = sessionId;
+      onSessionChanged(sessionId);
+    }
+
+    final outcome = await _attempt(
+      kycSessionId: latestSession,
+      onSessionChanged: trackSession,
+      languageTag: languageTag,
+      palette: palette,
+      disableStartView: disableStartView,
+    );
+
+    // An AWS session is single-use, and the native screen can burn one without
+    // the challenge ever running — a recreation, or a permission prompt that
+    // reopened it. The user has already held still for the framing guide, so
+    // one silent retry on a brand-new session beats sending them round again.
+    // Once only: a second spent session means something structural.
+    if (outcome.errorKind != FaceLivenessErrorKind.sessionSpent) return outcome;
+    KycTrace.step('AWS session was spent — retrying once on a new one');
+    return _attempt(
+      kycSessionId: latestSession,
+      onSessionChanged: trackSession,
+      languageTag: languageTag,
+      palette: palette,
+      disableStartView: disableStartView,
+    );
+  }
+
+  Future<FaceLivenessOutcome> _attempt({
+    required String? kycSessionId,
+    required void Function(String? sessionId) onSessionChanged,
+    required String languageTag,
+    required Map<String, int> palette,
+    required bool disableStartView,
   }) async {
     KycTrace.begin('liveness attempt');
     var sessionId = kycSessionId;
@@ -137,6 +182,9 @@ class FaceLivenessController {
       await _detector.present(
         sessionId: awsSession.sessionId,
         region: awsSession.region,
+        languageTag: languageTag,
+        palette: palette,
+        disableStartView: disableStartView,
         credentialsProvider: () async {
           final credentials = await _credentials(
             kycSessionId: sessionId!,

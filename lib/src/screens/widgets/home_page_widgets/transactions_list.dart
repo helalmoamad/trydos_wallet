@@ -242,10 +242,7 @@ class _TransactionsListState extends State<TransactionsList> {
                     child: TransactionItem(
                       icon: transactionIcon(transaction),
                       directionIcon: transactionDirectionIcon(transaction),
-                      title: transactionTitle(
-                        widget.languageCode,
-                        transaction,
-                      ),
+                      title: transactionTitle(widget.languageCode, transaction),
                       subtitle: transactionSubtitle(
                         widget.languageCode,
                         transaction,
