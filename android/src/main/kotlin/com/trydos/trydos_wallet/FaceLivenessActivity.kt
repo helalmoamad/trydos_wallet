@@ -213,6 +213,15 @@ class FaceLivenessActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun applyTheme(content: @androidx.compose.runtime.Composable () -> Unit) {
         val palette = pendingPalette
+        if (palette.isEmpty()) {
+            // No palette: leave the component's own theme alone. Its oval,
+            // scrim and hints then draw in the colours AWS ships and tested,
+            // which is the comparison to reach for when a branded run looks
+            // wrong — a white surface can leave the oval drawn but invisible.
+            Log.i(TAG, "no palette given — using the component's own theme")
+            content()
+            return
+        }
         // Read as Number, never cast to Int: an opaque ARGB colour such as
         // 0xFF388CFF is larger than Int.MAX_VALUE, so Flutter's codec sends
         // it as a Long. Casting that to Int threw ClassCastException here and
