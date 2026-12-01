@@ -88,29 +88,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
   DateTime? _lightStageSince;
   static const Duration _minLightStage = Duration(milliseconds: 1200);
 
-  // ── Diagnostics for the AWS challenge ───────────────────────────────────
-  //
-  // Both ship at the behaviour we want. They exist because the component
-  // gives no way to ask it what state it is in: when a challenge opens the
-  // camera and then does nothing, flipping one of these and reading the log
-  // is the only way to divide the search in half.
-
-  /// False restores the component's own "get ready" screen and its button.
-  ///
-  /// Worth trying when the challenge never starts: the start view is also
-  /// where the component does its own warm-up, and skipping it is the one
-  /// thing our enrolment path and the host's re-verification path — separate
-  /// code, separate channels — have in common.
-  static const bool _disableStartView = true;
-
-  /// False hands the component no palette at all, so it draws in the colours
-  /// AWS ships and tested.
-  ///
-  /// Worth trying when the oval never appears: the oval and its scrim take
-  /// their colours from the surrounding theme, and a palette of white
-  /// surfaces can leave them drawn but invisible on a bright preview.
-  static const bool _brandTheChallenge = true;
-
   static const Duration _greenHold = Duration(seconds: 3);
   static const Duration _cameraInactivityTimeout = Duration(seconds: 45);
 
@@ -391,10 +368,10 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
       // Flutter app never touches. Without this the challenge is English
       // however the wallet is being read.
       languageTag: languageCode,
-      palette: _brandTheChallenge ? _livenessPalette : const <String, int>{},
+      palette: _livenessPalette,
       // The app has already explained itself and framed the face; the
       // component's own "get ready" screen would ask again.
-      disableStartView: _disableStartView,
+      disableStartView: true,
     );
 
     if (!mounted || !widget.isActive) return;

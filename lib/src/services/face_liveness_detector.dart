@@ -78,7 +78,14 @@ abstract class FaceLivenessDetector {
   /// [palette] recolours the parts AWS allows: the oval and the light
   /// sequence are fixed accuracy features, everything else is the host's.
   /// Keys are Material roles (`primary`, `onPrimary`, `background`, …) and
-  /// values are ARGB ints.
+  /// values are ARGB ints — as `Color.toARGB32()` gives them, so an opaque
+  /// colour exceeds a signed 32-bit int and the native side must read each
+  /// value as a number of either width.
+  ///
+  /// An empty map leaves the component's own theme untouched, which is the
+  /// comparison to reach for if the oval ever goes missing: its scrim takes
+  /// colour from the surrounding theme, and a palette of white surfaces can
+  /// leave it drawn but invisible.
   ///
   /// [disableStartView] skips the component's own "get ready" screen so the
   /// challenge begins as soon as it opens.
