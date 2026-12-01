@@ -121,7 +121,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
       _flowToken++;
       _cameraInactivityTimer?.cancel();
       await _releaseCamera();
-      if (mounted) setState(() => _isCameraInitialized = false);
       return;
     }
 
@@ -197,10 +196,26 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
   ///
   /// Required before the AWS detector opens: the native component takes the
   /// front camera for itself, and a stream still holding it makes that fail.
+  ///
+  /// The preview leaves the tree *before* the controller is disposed, and one
+  /// frame is allowed to pass so that removal actually happens.
+  /// `CameraPreview` listens to the controller's value and rebuilds on it, so
+  /// disposing underneath it throws `buildPreview() was called on a disposed
+  /// CameraController`.
   Future<void> _releaseCamera() async {
     final controller = _cameraController;
-    _cameraController = null;
     if (controller == null) return;
+
+    if (mounted) {
+      setState(() {
+        _cameraController = null;
+        _isCameraInitialized = false;
+      });
+      await WidgetsBinding.instance.endOfFrame;
+    } else {
+      _cameraController = null;
+      _isCameraInitialized = false;
+    }
 
     try {
       if (_isStreaming) {
@@ -253,7 +268,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     await _releaseCamera();
     if (!mounted) return;
     setState(() {
-      _isCameraInitialized = false;
       _isCameraTimedOut = true;
       _isCameraError = false;
     });
@@ -356,7 +370,6 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
     // The native component takes the front camera for itself; ours must let
     // go first or it fails to open.
     await _releaseCamera();
-    if (mounted) setState(() => _isCameraInitialized = false);
 
     final outcome = await _controller.run(
       kycSessionId: bloc.state.kycSessionId,

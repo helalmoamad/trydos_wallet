@@ -43,12 +43,14 @@ class TrydosWalletPlugin :
     override fun onAttachedToEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(binding.binaryMessenger, CHANNEL)
         channel.setMethodCallHandler(this)
-        instance = this
+        // Logged because a second line here means a second engine, which is
+        // the whole reason [presenter] exists rather than a plugin-wide static.
+        Log.i(TAG, "attached to an engine")
     }
 
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
-        if (instance === this) instance = null
+        if (presenter === this) presenter = null
         // An engine torn down mid-challenge must not leave Dart waiting.
         finishPending(ERROR_CANCELLED, "Engine detached during the liveness challenge.")
     }
@@ -128,6 +130,9 @@ class TrydosWalletPlugin :
             call.argument<Map<String, Any?>>("palette").orEmpty()
 
         pendingResult = result
+        // The challenge is served by *this* plugin — the one whose Dart side
+        // asked for it — for as long as it is on screen.
+        presenter = this
         Log.i(TAG, "presenting the challenge, region=$region")
         val intent = Intent(host, FaceLivenessActivity::class.java).apply {
             putExtra(FaceLivenessActivity.EXTRA_SESSION_ID, sessionId)
@@ -145,6 +150,7 @@ class TrydosWalletPlugin :
 
         val pending = pendingResult ?: return true
         pendingResult = null
+        if (presenter === this) presenter = null
 
         when (resultCode) {
             // The challenge ran. Whether the person passed is AWS's verdict,
@@ -167,6 +173,7 @@ class TrydosWalletPlugin :
     private fun finishPending(code: String, message: String) {
         val pending = pendingResult ?: return
         pendingResult = null
+        if (presenter === this) presenter = null
         pending.error(code, message, null)
     }
 
@@ -239,13 +246,25 @@ class TrydosWalletPlugin :
         const val ERROR_SESSION_SPENT = "SESSION_SPENT"
 
         /**
-         * The attached plugin, so the hosted activity can reach the channel.
+         * The plugin that presented the challenge currently on screen.
          *
-         * Volatile rather than synchronised: it is written on attach/detach and
-         * read from the activity, both on the main thread, and a stale read
-         * would hand the SDK a dead channel.
+         * Deliberately *not* "the last plugin attached to an engine". A host
+         * that registers a Firebase background message handler runs a second
+         * Flutter engine, and `GeneratedPluginRegistrant` attaches every
+         * plugin to that one as well. A static written on attach therefore
+         * ends up pointing at an isolate that never ran the wallet UI and has
+         * no credentials handler registered: the request lands in that
+         * isolate's channel buffer and is never answered — on a device, the
+         * challenge opens, the camera runs, and nothing else ever happens.
+         *
+         * Writing it at `present` instead binds the run to the engine whose
+         * Dart side actually asked for it, which is the only one that can
+         * serve it.
+         *
+         * Volatile rather than synchronised: written at present and when the
+         * result is delivered, read from the activity, all on the main thread.
          */
         @Volatile
-        internal var instance: TrydosWalletPlugin? = null
+        internal var presenter: TrydosWalletPlugin? = null
     }
 }

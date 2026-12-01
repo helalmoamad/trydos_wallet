@@ -259,9 +259,11 @@ class FaceLivenessActivity : ComponentActivity() {
             onError: Consumer<AuthException>
         ) {
             Log.i(TAG, "the SDK asked for credentials")
-            val plugin = TrydosWalletPlugin.instance
+            // The plugin that presented this screen — not whichever engine
+            // attached last. See TrydosWalletPlugin.presenter.
+            val plugin = TrydosWalletPlugin.presenter
             if (plugin == null) {
-                Log.e(TAG, "no plugin attached — cannot reach Dart for credentials")
+                Log.e(TAG, "no presenting plugin — cannot reach Dart for credentials")
                 onError.accept(credentialsError("The wallet plugin is not attached."))
                 return
             }
