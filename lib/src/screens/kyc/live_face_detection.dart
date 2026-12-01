@@ -367,11 +367,14 @@ class _LiveFaceDetectionState extends State<LiveFaceDetection> {
   /// taken a second after a pass, is one a photo on another phone could have
   /// supplied.
   Future<void> _runChallenge(int token) async {
-    if (!_isTokenValid(token) || _stage != _Stage.checkingLight) return;
+    // The stage was already flipped by the frame that passed the gate, so no
+    // further frame is being processed while this runs.
+    if (!_isTokenValid(token) || _stage != _Stage.capturing) return;
+
+    KycTrace.ok('handing the camera to AWS');
     final bloc = context.read<WalletBloc>();
     final languageCode = bloc.state.languageCode;
     _cameraInactivityTimer?.cancel();
-    setState(() => _stage = _Stage.capturing);
 
     // The native component takes the front camera for itself; ours must let
     // go first or it fails to open.
