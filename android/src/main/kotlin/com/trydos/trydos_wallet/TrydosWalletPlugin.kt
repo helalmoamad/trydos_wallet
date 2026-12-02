@@ -145,6 +145,36 @@ class TrydosWalletPlugin :
         host.startActivityForResult(intent, REQUEST_CODE)
     }
 
+    /**
+     * Delivers the outcome straight from the hosted activity.
+     *
+     * The Intent round-trip cannot be relied on. A host that overrides
+     * `onActivityResult` and returns early — or that happens to reserve the
+     * same request code for a screen of its own — swallows the result without
+     * ever calling `super`, and Dart then waits on a challenge that finished
+     * long ago. Seen on a real device: the host reserved `0x11FE`, which was
+     * also ours, so a passed challenge never came back and the screen sat
+     * blank.
+     *
+     * [onActivityResult] stays as the fallback for what this cannot cover —
+     * the activity destroyed without running its own code.
+     */
+    internal fun reportChallengeResult(errorCode: String?, errorMessage: String?) {
+        main.post {
+            val pending = pendingResult ?: return@post
+            pendingResult = null
+            if (presenter === this) presenter = null
+
+            if (errorCode == null) {
+                Log.i(TAG, "challenge reported completion")
+                pending.success(null)
+            } else {
+                Log.w(TAG, "challenge reported $errorCode: $errorMessage")
+                pending.error(errorCode, errorMessage, null)
+            }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != REQUEST_CODE) return false
 
@@ -225,7 +255,14 @@ class TrydosWalletPlugin :
     companion object {
         private const val TAG = "TrydosLiveness"
         private const val CHANNEL = "trydos_wallet/face_liveness"
-        private const val REQUEST_CODE = 0x11FE
+        /**
+         * Deliberately not `0x11FE`: the host app reserved that value for a
+         * liveness screen of its own and returned early on it, so our results
+         * were swallowed. The outcome no longer depends on this code reaching
+         * us — see [reportChallengeResult] — but a collision would still cost
+         * us the fallback.
+         */
+        private const val REQUEST_CODE = 0x5AFE
 
         /**
          * How long the SDK may wait on one credentials call.

@@ -73,6 +73,9 @@ class FaceLivenessActivity : ComponentActivity() {
         // Dart fetches it next.
         Log.i(TAG, "challenge completed — the verdict comes from the server")
         stall.removeCallbacksAndMessages(null)
+        // Straight to the plugin: the activity result alone can be swallowed
+        // by the host. setResult still runs, as the fallback.
+        TrydosWalletPlugin.presenter?.reportChallengeResult(null, null)
         setResult(Activity.RESULT_OK)
         finish()
     }
@@ -379,6 +382,7 @@ class FaceLivenessActivity : ComponentActivity() {
 
     private fun finishWithError(code: String, message: String) {
         Log.w(TAG, "finishing with $code: $message")
+        TrydosWalletPlugin.presenter?.reportChallengeResult(code, message)
         setResult(
             Activity.RESULT_CANCELED,
             Intent().apply {

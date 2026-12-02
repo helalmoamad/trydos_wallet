@@ -20,6 +20,18 @@ class PlatformFaceLivenessDetector implements FaceLivenessDetector {
 
   final MethodChannel _channel;
 
+  /// Backstop for a reply that never arrives.
+  ///
+  /// The native side already ends a challenge that reports nothing, so this
+  /// covers the other half: a challenge that *did* report, whose answer was
+  /// lost on the way back. That happened — a host swallowed the activity
+  /// result — and without this the screen waits for ever on a challenge the
+  /// user passed, showing nothing and offering no retry.
+  ///
+  /// Longer than the native watchdog on purpose, so a real stall is reported
+  /// with its own cause rather than as a timeout here.
+  static const Duration _presentTimeout = Duration(seconds: 90);
+
   /// Set for the duration of one [present] call. The native side may ask for
   /// credentials more than once — the SDK refreshes them when the ~900 s STS
   /// window closes mid-challenge.
@@ -54,13 +66,21 @@ class PlatformFaceLivenessDetector implements FaceLivenessDetector {
     // background: a passcode lock or a route home here kills the stream.
     TrydosWallet.beginNativeScreen();
     try {
-      await _channel.invokeMethod<void>('present', <String, dynamic>{
-        'sessionId': sessionId,
-        'region': region,
-        'languageTag': languageTag,
-        'palette': palette,
-        'disableStartView': disableStartView,
-      });
+      await _channel
+          .invokeMethod<void>('present', <String, dynamic>{
+            'sessionId': sessionId,
+            'region': region,
+            'languageTag': languageTag,
+            'palette': palette,
+            'disableStartView': disableStartView,
+          })
+          .timeout(
+            _presentTimeout,
+            onTimeout: () => throw FaceLivenessException(
+              FaceLivenessErrorKind.setupFailed,
+              message: 'The liveness screen never reported a result.',
+            ),
+          );
     } on MissingPluginException catch (e) {
       throw FaceLivenessException(
         FaceLivenessErrorKind.setupFailed,

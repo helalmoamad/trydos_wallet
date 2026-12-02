@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trydos_wallet/trydos_wallet.dart';
@@ -173,6 +176,38 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('ردٌّ لا يأتي أبداً ينتهي بخطأ لا بانتظار أبديّ', () {
+      // حدث فعلاً: المضيف ابتلع نتيجة النشاط، فاكتمل التحدّي ولم يصل جوابه —
+      // وبلا هذه المهلة تنتظر الشاشة إلى الأبد على تحدٍّ نجح، بيضاءَ بلا
+      // رسالة ولا إعادة محاولة.
+      return fakeAsync((async) {
+        calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(
+          channel,
+          // لا تُكمل أبداً.
+          (call) => Completer<Object?>().future,
+        );
+
+        Object? thrown;
+        present(
+          PlatformFaceLivenessDetector(channel: channel),
+        ).catchError((Object e) => thrown = e);
+
+        async.elapse(const Duration(seconds: 89));
+        expect(thrown, isNull, reason: 'لا تُقطع جولة ما زالت تعمل');
+
+        async.elapse(const Duration(seconds: 2));
+        expect(
+          thrown,
+          isA<FaceLivenessException>().having(
+            (e) => e.kind,
+            'kind',
+            FaceLivenessErrorKind.setupFailed,
+          ),
+        );
+      });
     });
 
     test('الاعتمادات تُخدَم أثناء الجولة وتُرفض بعدها', () async {
