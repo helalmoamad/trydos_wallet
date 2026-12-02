@@ -2475,17 +2475,12 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
           return;
         }
 
-        final fullName = (extracted?.name?.trim().isNotEmpty ?? false)
-            ? extracted!.name!.trim()
-            : '${TrydosWallet.config.firstName} ${TrydosWallet.config.lastName}'
-                  .trim();
-        // Same value goes in both number fields so nationalIdNumber is never
-        // empty on the backend. Pick the first NON-EMPTY source (?? only
-        // guards null, not the empty string the OCR sometimes returns).
-        final nationalId =
-            [extracted?.nationalNumber, extracted?.documentNumber]
-                .map((e) => e?.trim() ?? '')
-                .firstWhere((e) => e.isNotEmpty, orElse: () => '');
+        final submitExtracted = buildSubmitExtracted(
+          extracted: extracted,
+          fallbackName:
+              '${TrydosWallet.config.firstName} ${TrydosWallet.config.lastName}'
+                  .trim(),
+        );
         final backImageData = state.kycBackImageData;
 
         // Keep each image under the worker's upload limit — oversized payloads
@@ -2513,19 +2508,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
           // disables the backend's KYC_MIN_LIVENESS check.
           if (state.kycLivenessConfidence != null)
             'livenessConfidence': state.kycLivenessConfidence,
-          'extracted': {
-            'idType': extracted?.idType ?? '',
-            'country': extracted?.country ?? '',
-            // Sent whenever the server resolved one. The SY/TR/LB parser paths
-            // do not, and the backend then falls back to the country name.
-            if (extracted?.countryIso3?.trim().isNotEmpty ?? false)
-              'countryIso3': extracted!.countryIso3!.trim(),
-            'name': fullName,
-            'nationalNumber': nationalId,
-            'documentNumber': nationalId,
-            'birthday': extracted?.birthday ?? '',
-            'expiryDate': extracted?.expiryDate ?? '',
-          },
+          'extracted': submitExtracted,
         };
 
         KycTrace.step('submit →', {
@@ -2535,7 +2518,6 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
           'selfie': KycTrace.image(selfiePayload),
           'score': data.matchScore,
           'idType': extracted?.idType,
-          'iso3': extracted?.countryIso3,
         });
 
         final submitResult = await _kycApi.submitKyc(payload: submitPayload);

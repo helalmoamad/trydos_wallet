@@ -77,7 +77,73 @@ void main() {
     });
   });
 
-  group('§14.7 countryIso3 يُقرأ ويُعاد إرساله', () {
+  group('حمولة submit — ما يقبله الخادم بالضبط', () {
+    KycExtractedData data(Map<String, dynamic> json) =>
+        KycExtractedData.fromJson(json);
+
+    test('countryIso3 لا يُرسَل — يردّ الخادم 400 عليه', () {
+      // كان يُرسَل بناءً على تعليمة الدليل («الويب ينساه — أرسله حين تملكه»)،
+      // فردّ الخادم:
+      //   400 [property nationalityCountryIso3 should not exist]
+      // والـ Worker يحوّله إلى ذلك الاسم، وDTO الخادم يرفض ما ليس في قائمته.
+      final payload = buildSubmitExtracted(
+        extracted: data(const {
+          'idType': 'passport',
+          'country': 'Syria',
+          'countryIso3': 'SYR',
+        }),
+        fallbackName: 'لا يُستعمل',
+      );
+
+      expect(payload.containsKey('countryIso3'), isFalse);
+      expect(payload['country'], 'Syria');
+      // ولا مفتاح خارج ما يقبله الخادم: `forbidNonWhitelisted` يُسقط الطلب
+      // كلّه على مفتاح واحد زائد.
+      expect(payload.keys.toSet(), {
+        'idType',
+        'country',
+        'name',
+        'nationalNumber',
+        'documentNumber',
+        'birthday',
+        'expiryDate',
+      });
+    });
+
+    test('الرقم يُؤخذ من أوّل مصدر غير فارغ لا من أوّل غير معدوم', () {
+      // الـ OCR يعيد سلسلة فارغة بسهولة كما يعيد العدم، و`??` كان سيأخذها.
+      final payload = buildSubmitExtracted(
+        extracted: data(const {
+          'nationalNumber': '   ',
+          'documentNumber': 'A1234567',
+        }),
+        fallbackName: 'لا يُستعمل',
+      );
+      expect(payload['nationalNumber'], 'A1234567');
+      expect(payload['documentNumber'], 'A1234567');
+    });
+
+    test('بلا اسم في الهوية يُستعمل اسم الملف الشخصي', () {
+      final payload = buildSubmitExtracted(
+        extracted: data(const {'name': '  '}),
+        fallbackName: 'ياسر عمران',
+      );
+      expect(payload['name'], 'ياسر عمران');
+    });
+
+    test('بلا بيانات أصلاً: كل الحقول موجودة وفارغة لا معدومة', () {
+      final payload = buildSubmitExtracted(
+        extracted: null,
+        fallbackName: 'ياسر عمران',
+      );
+      expect(payload['idType'], '');
+      expect(payload['country'], '');
+      expect(payload['birthday'], '');
+      expect(payload['name'], 'ياسر عمران');
+    });
+  });
+
+  group('§14.7 countryIso3 يُقرأ ويُدمَج (ولا يُرسَل في submit)', () {
     test('مسار Textract يعطي ISO-3', () {
       final extracted = KycExtractedData.fromJson(const {
         'idType': 'passport',
